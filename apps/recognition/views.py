@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsStudentRole, IsAdminOrLecturer
+from apps.accounts.models import StudentNotification
 from apps.audit.models import audit_log
 from .models import FaceEnrollment, FaceEnrollmentImage
 
@@ -51,9 +52,12 @@ class FaceEnrollmentStartView(APIView):
         enrollment.rejection_reason = ''
         enrollment.withdrawn_at = None
         enrollment.submitted_at = None
+        enrollment.embedding = None
+        enrollment.images.all().delete()
         enrollment.save(update_fields=[
             'consent_given', 'consented_at', 'status',
-            'rejection_reason', 'withdrawn_at', 'submitted_at', 'updated_at'
+            'rejection_reason', 'withdrawn_at', 'submitted_at',
+            'embedding', 'updated_at'
         ])
         audit_log(
             request.user, 'FACE_ENROLLMENT_STARTED', target=enrollment,
@@ -98,13 +102,31 @@ class FaceEnrollmentImageView(APIView):
             )
         image = request.FILES.get('image')
         if not image:
-            return Response({'image': 'An image file is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if image.content_type not in ('image/jpeg', 'image/png'):
-            return Response({'image': 'Only JPEG and PNG images are accepted.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'detail': 'An image file is required.',
+                 'error_code': 'IMAGE_MISSING'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        allowed_types = {'image/jpeg', 'image/jpg', 'image/png', 'application/octet-stream'}
+        if image.content_type not in allowed_types:
+            return Response(
+                {'detail': 'Only JPEG and PNG images are accepted.',
+                 'error_code': 'INVALID_IMAGE_TYPE',
+                 'received_content_type': image.content_type},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         if image.size > 10 * 1024 * 1024:
-            return Response({'image': 'Each image must be 10 MB or smaller.'}, status=status.HTTP_400_BAD_REQUEST)
-        if enrollment.images.count() >= 5:
-            return Response({'detail': 'A maximum of five enrollment images is allowed.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'detail': 'Each image must be 10 MB or smaller.',
+                 'error_code': 'IMAGE_TOO_LARGE'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if image.size == 0:
+            return Response(
+                {'detail': 'The captured image is empty.',
+                 'error_code': 'EMPTY_IMAGE'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         sequence = (request.data.get('sequence') or enrollment.images.count() + 1)
         try:
             sequence = int(sequence)
@@ -113,6 +135,17 @@ class FaceEnrollmentImageView(APIView):
         angle = str(request.data.get('angle', 'OTHER')).upper()
         if angle not in ('FRONT', 'LEFT', 'RIGHT', 'OTHER'):
             angle = 'OTHER'
+
+        if angle != 'OTHER':
+            enrollment.images.filter(angle=angle).delete()
+        elif sequence:
+            enrollment.images.filter(sequence=sequence).delete()
+        if enrollment.images.count() >= 5:
+            return Response(
+                {'detail': 'A maximum of five enrollment images is allowed.',
+                 'error_code': 'IMAGE_COUNT_LIMIT'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         record = FaceEnrollmentImage.objects.create(
             enrollment=enrollment, image=image, sequence=sequence, angle=angle
         )
@@ -220,6 +253,59 @@ class FaceEnrollmentDeleteView(APIView):
         return Response(FaceEnrollmentStartView.serialize(enrollment), status=status.HTTP_200_OK)
 
 
+class FaceEnrollmentPendingListView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminOrLecturer]
+
+    def get(self, request):
+        status_filter = str(request.query_params.get('status', 'PENDING_VERIFICATION')).upper()
+        allowed = {
+            'PENDING_PROCESSING', 'PENDING_VERIFICATION',
+            'VERIFIED', 'REJECTED', 'SUSPENDED'
+        }
+        if status_filter not in allowed:
+            status_filter = 'PENDING_VERIFICATION'
+
+        enrollments = (
+            FaceEnrollment.objects
+            .filter(status=status_filter)
+            .select_related(
+                'student__user',
+                'student__department_record',
+                'student__program',
+                'reviewed_by',
+            )
+            .prefetch_related('images')
+            .order_by('-submitted_at', '-created_at')
+        )
+
+        data = []
+        for enrollment in enrollments:
+            student = enrollment.student
+            data.append({
+                'id': enrollment.id,
+                'university_id': student.user.university_id,
+                'student_name': (
+                    f"{student.user.first_name} {student.user.last_name}".strip()
+                    or student.user.university_id
+                ),
+                'department': (
+                    student.department_record.name
+                    if student.department_record else student.department
+                ),
+                'program': student.program.name if student.program else None,
+                'status': enrollment.status,
+                'consent_given': enrollment.consent_given,
+                'submitted_at': enrollment.submitted_at,
+                'rejection_reason': enrollment.rejection_reason,
+                'reviewed_at': enrollment.reviewed_at,
+                'image_count': enrollment.images.count(),
+                'angles': list(enrollment.images.values_list('angle', flat=True)),
+                'model_name': enrollment.model_name,
+                'embedding_dimensions': enrollment.embedding_dimensions,
+            })
+        return Response(data)
+
+
 class FaceEnrollmentReviewView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrLecturer]
 
@@ -247,6 +333,26 @@ class FaceEnrollmentReviewView(APIView):
         enrollment.save(update_fields=[
             'status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'updated_at'
         ])
+        StudentNotification.objects.create(
+            student=enrollment.student,
+            title=(
+                'Face enrollment approved'
+                if decision == 'VERIFIED'
+                else 'Face enrollment rejected'
+            ),
+            description=(
+                'Your face enrollment has been verified and can now be used for classroom recognition.'
+                if decision == 'VERIFIED'
+                else (
+                    enrollment.rejection_reason
+                    or 'Your face enrollment was rejected. You may review and resubmit where permitted.'
+                )
+            ),
+            category='FACE_ENROLLMENT',
+            navigation_destination='/api/v1/recognition/enrollment/status/',
+            related_entity_type='FaceEnrollment',
+            related_entity_id=str(enrollment.id),
+        )
         audit_log(
             request.user, f'FACE_ENROLLMENT_{decision}', target=enrollment,
             metadata={'student_id': enrollment.student.student_id}, request=request
