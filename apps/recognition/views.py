@@ -1,0 +1,331 @@
+import os
+import numpy as np
+
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import IsStudentRole, IsAdminOrLecturer
+from apps.audit.models import audit_log
+from .models import FaceEnrollment, FaceEnrollmentImage
+
+
+class RecognitionProvider:
+    """Replaceable provider boundary for mock, HTTP or local inference providers."""
+
+    def generate_embedding(self, image_paths):
+        from .facenet import FaceEmbeddingInference
+
+        inference = FaceEmbeddingInference()
+        embeddings = inference.embed_batch(image_paths)
+        combined = embeddings.mean(axis=0)
+        norm = float(np.linalg.norm(combined))
+        if norm > 0:
+            combined /= norm
+        return combined.astype(np.float32).tobytes(), embeddings, inference
+
+
+class FaceEnrollmentStartView(APIView):
+    permission_classes = [IsAuthenticated, IsStudentRole]
+
+    def post(self, request):
+        if request.data.get('consent') is not True:
+            return Response(
+                {'detail': 'Explicit informed consent is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        enrollment, _ = FaceEnrollment.objects.get_or_create(
+            student=request.user.student_profile
+        )
+        if enrollment.status == 'VERIFIED':
+            return Response(
+                {'detail': 'A verified face enrollment already exists.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        enrollment.consent_given = True
+        enrollment.consented_at = timezone.now()
+        enrollment.status = 'NOT_REGISTERED'
+        enrollment.rejection_reason = ''
+        enrollment.withdrawn_at = None
+        enrollment.submitted_at = None
+        enrollment.save(update_fields=[
+            'consent_given', 'consented_at', 'status',
+            'rejection_reason', 'withdrawn_at', 'submitted_at', 'updated_at'
+        ])
+        audit_log(
+            request.user, 'FACE_ENROLLMENT_STARTED', target=enrollment,
+            metadata={'student_id': enrollment.student.student_id}, request=request
+        )
+        return Response(self.serialize(enrollment), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def serialize(enrollment):
+        return {
+            'status': enrollment.status,
+            'consent_given': enrollment.consent_given,
+            'consented_at': enrollment.consented_at,
+            'submitted_at': enrollment.submitted_at,
+            'rejection_reason': enrollment.rejection_reason,
+            'withdrawn_at': enrollment.withdrawn_at,
+        }
+
+
+class FaceEnrollmentImageView(APIView):
+    permission_classes = [IsAuthenticated, IsStudentRole]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        enrollment = FaceEnrollment.objects.filter(
+            student=request.user.student_profile
+        ).first()
+        if not enrollment or not enrollment.consent_given:
+            return Response(
+                {'detail': 'Start the face enrollment workflow after giving consent.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if enrollment.status == 'VERIFIED':
+            return Response(
+                {'detail': 'Verified enrollment cannot receive replacement images.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        if enrollment.status == 'PENDING_PROCESSING':
+            return Response(
+                {'detail': 'Enrollment is already processing.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        image = request.FILES.get('image')
+        if not image:
+            return Response({'image': 'An image file is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if image.content_type not in ('image/jpeg', 'image/png'):
+            return Response({'image': 'Only JPEG and PNG images are accepted.'}, status=status.HTTP_400_BAD_REQUEST)
+        if image.size > 10 * 1024 * 1024:
+            return Response({'image': 'Each image must be 10 MB or smaller.'}, status=status.HTTP_400_BAD_REQUEST)
+        if enrollment.images.count() >= 5:
+            return Response({'detail': 'A maximum of five enrollment images is allowed.'}, status=status.HTTP_400_BAD_REQUEST)
+        sequence = (request.data.get('sequence') or enrollment.images.count() + 1)
+        try:
+            sequence = int(sequence)
+        except (TypeError, ValueError):
+            sequence = enrollment.images.count() + 1
+        angle = str(request.data.get('angle', 'OTHER')).upper()
+        if angle not in ('FRONT', 'LEFT', 'RIGHT', 'OTHER'):
+            angle = 'OTHER'
+        record = FaceEnrollmentImage.objects.create(
+            enrollment=enrollment, image=image, sequence=sequence, angle=angle
+        )
+        return Response({
+            'id': record.id,
+            'sequence': record.sequence,
+            'uploaded_at': record.uploaded_at,
+        }, status=status.HTTP_201_CREATED)
+
+
+class FaceEnrollmentSubmitView(APIView):
+    permission_classes = [IsAuthenticated, IsStudentRole]
+
+    def post(self, request):
+        enrollment = FaceEnrollment.objects.filter(
+            student=request.user.student_profile
+        ).first()
+        if not enrollment or not enrollment.consent_given:
+            return Response(
+                {'detail': 'Start the face enrollment workflow after giving consent.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if enrollment.status == 'VERIFIED':
+            return Response(
+                {'detail': 'A verified enrollment already exists.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        images = list(enrollment.images.order_by('sequence')[:5])
+        angles = {image.angle for image in images}
+        if len(images) < 3 or not {'FRONT', 'LEFT', 'RIGHT'}.issubset(angles):
+            return Response(
+                {'detail': 'Submit one reviewed FRONT, LEFT and RIGHT image.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        paths = [image.image.path for image in images]
+        try:
+            embedding, angle_embeddings, inference = RecognitionProvider().generate_embedding(paths)
+        except Exception:
+            enrollment.status = 'REJECTED'
+            enrollment.rejection_reason = 'The configured recognition provider could not process the images.'
+            enrollment.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+            return Response(
+                {'detail': 'Recognition processing failed. Please resubmit after checking image quality.',
+                 'status': enrollment.status},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY
+            )
+        enrollment.embedding = embedding
+        enrollment.embedding_dimensions = 512
+        enrollment.model_name = 'face_model.pt'
+        enrollment.model_threshold = inference.threshold
+        enrollment.status = 'PENDING_VERIFICATION'
+        enrollment.submitted_at = timezone.now()
+        enrollment.save(update_fields=[
+            'embedding', 'embedding_dimensions', 'model_name',
+            'model_threshold', 'status', 'submitted_at', 'updated_at'
+        ])
+        for record, angle_embedding in zip(images, angle_embeddings):
+            record.is_temporary = False
+            record.embedding = angle_embedding.astype(np.float32).tobytes()
+            record.save(update_fields=['is_temporary', 'embedding'])
+        audit_log(
+            request.user, 'FACE_ENROLLMENT_SUBMITTED', target=enrollment,
+            metadata={'image_count': len(images)}, request=request
+        )
+        return Response(FaceEnrollmentStartView.serialize(enrollment))
+
+
+class FaceEnrollmentStatusView(APIView):
+    permission_classes = [IsAuthenticated, IsStudentRole]
+
+    def get(self, request):
+        enrollment = FaceEnrollment.objects.filter(
+            student=request.user.student_profile
+        ).first()
+        if not enrollment:
+            return Response({
+                'status': 'NOT_REGISTERED',
+                'consent_given': False,
+                'consented_at': None,
+                'submitted_at': None,
+                'rejection_reason': '',
+                'withdrawn_at': None,
+            })
+        return Response(FaceEnrollmentStartView.serialize(enrollment))
+
+
+class FaceEnrollmentDeleteView(APIView):
+    permission_classes = [IsAuthenticated, IsStudentRole]
+
+    def delete(self, request):
+        enrollment = FaceEnrollment.objects.filter(
+            student=request.user.student_profile
+        ).first()
+        if not enrollment:
+            return Response({'detail': 'No face enrollment exists.'}, status=status.HTTP_404_NOT_FOUND)
+        enrollment.status = 'SUSPENDED'
+        enrollment.embedding = None
+        enrollment.withdrawn_at = timezone.now()
+        enrollment.save(update_fields=['status', 'embedding', 'withdrawn_at', 'updated_at'])
+        enrollment.images.all().delete()
+        audit_log(
+            request.user, 'FACE_ENROLLMENT_WITHDRAWN', target=enrollment,
+            metadata={'student_id': enrollment.student.student_id}, request=request
+        )
+        return Response(FaceEnrollmentStartView.serialize(enrollment), status=status.HTTP_200_OK)
+
+
+class FaceEnrollmentReviewView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminOrLecturer]
+
+    def post(self, request, enrollment_id):
+        enrollment = FaceEnrollment.objects.select_related('student').filter(
+            pk=enrollment_id
+        ).first()
+        if not enrollment:
+            return Response({'detail': 'Enrollment not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if enrollment.status != 'PENDING_VERIFICATION':
+            return Response(
+                {'detail': 'Only pending verification enrollments can be reviewed.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        decision = str(request.data.get('decision', '')).upper()
+        if decision not in ('VERIFIED', 'REJECTED'):
+            return Response(
+                {'decision': 'Decision must be VERIFIED or REJECTED.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        enrollment.status = decision
+        enrollment.rejection_reason = str(request.data.get('reason', '')).strip() if decision == 'REJECTED' else ''
+        enrollment.reviewed_by = request.user
+        enrollment.reviewed_at = timezone.now()
+        enrollment.save(update_fields=[
+            'status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'updated_at'
+        ])
+        audit_log(
+            request.user, f'FACE_ENROLLMENT_{decision}', target=enrollment,
+            metadata={'student_id': enrollment.student.student_id}, request=request
+        )
+        return Response({
+            'id': enrollment.id,
+            'status': enrollment.status,
+            'rejection_reason': enrollment.rejection_reason,
+            'reviewed_at': enrollment.reviewed_at,
+        })
+
+
+class ClassroomFaceMatchView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminOrLecturer]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        image = request.FILES.get('image')
+        if not image:
+            return Response(
+                {'image': 'A face image is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if image.content_type not in ('image/jpeg', 'image/png'):
+            return Response(
+                {'image': 'Only JPEG and PNG images are accepted.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if image.size > 10 * 1024 * 1024:
+            return Response(
+                {'image': 'The face image must be 10 MB or smaller.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        from django.core.files.storage import default_storage
+        from django.core.files.base import ContentFile
+        import tempfile
+
+        try:
+            from .facenet import FaceEmbeddingInference
+            inference = FaceEmbeddingInference()
+            with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as temp:
+                for chunk in image.chunks():
+                    temp.write(chunk)
+                temp_path = temp.name
+            try:
+                candidate = inference.embed_image(temp_path)
+            finally:
+                os.unlink(temp_path)
+        except Exception as exc:
+            return Response(
+                {'detail': 'Face embedding processing failed.', 'error': str(exc)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY
+            )
+
+        threshold = inference.threshold
+        if threshold is None:
+            threshold = 0.41484665870666504
+
+        matches = []
+        approved = FaceEnrollment.objects.filter(status='VERIFIED').select_related('student__user')
+        for enrollment in approved:
+            if not enrollment.embedding:
+                continue
+            template = np.frombuffer(enrollment.embedding, dtype=np.float32)
+            if template.shape != (512,) or not np.isfinite(template).all():
+                continue
+            similarity = float(candidate @ template)
+            matches.append({
+                'student_id': enrollment.student.student_id,
+                'university_id': enrollment.student.user.university_id,
+                'cosine_similarity': similarity,
+                'candidate': similarity >= threshold,
+            })
+        matches.sort(key=lambda item: item['cosine_similarity'], reverse=True)
+        return Response({
+            'threshold': threshold,
+            'model': 'face_model.pt',
+            'embedding_dimensions': 512,
+            'matches': matches[:10],
+            'requires_lecturer_review': True,
+        })
