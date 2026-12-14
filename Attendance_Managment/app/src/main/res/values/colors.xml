@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Existing Auth / Legacy Tokens (kept for compatibility with MainActivity) -->
+    <color name="primary">#142B4A</color>
+    <color name="primary_dark">#0E1F36</color>
+    <color name="primary_light">#E8EFF7</color>
+    <color name="accent">#2563EB</color>
+    <color name="text_primary">#172033</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="error_color">#DC2626</color>
+    <color name="success_color">#16A34A</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+    <color name="background_light">#F5F7FB</color>
+
+    <!-- Enterprise Design System Tokens (Reusable across Admin, Dept Head, Lecturer, Student) -->
+    <color name="brand_navy">#142B4A</color>
+    <color name="brand_navy_light">#1E3F6B</color>
+    <color name="brand_blue">#2563EB</color>
+    <color name="brand_blue_tint">#EFF6FF</color>
+
+    <color name="surface_bg">#F5F7FB</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_subtle">#F1F5F9</color>
+    <color name="border_subtle">#E2E8F0</color>
+
+    <color name="ink_primary">#172033</color>
+    <color name="ink_secondary">#64748B</color>
+    <color name="ink_muted">#94A3B8</color>
+
+    <color name="status_success">#16A34A</color>
+    <color name="status_success_bg">#DCFCE7</color>
+    <color name="status_warning">#D97706</color>
+    <color name="status_warning_bg">#FEF3C7</color>
+    <color name="status_error">#DC2626</color>
+    <color name="status_error_bg">#FEE2E2</color>
+
+    <!-- Distinct Subtle Category Icon Tints -->
+    <color name="tint_indigo_bg">#EEF2FF</color>
+    <color name="tint_indigo_fg">#4338CA</color>
+    <color name="tint_sky_bg">#E0F2FE</color>
+    <color name="tint_sky_fg">#0369A1</color>
+    <color name="tint_emerald_bg">#ECFDF5</color>
+    <color name="tint_emerald_fg">#047857</color>
+    <color name="tint_amber_bg">#FEF3C7</color>
+    <color name="tint_amber_fg">#B45309</color>
+    <color name="tint_slate_bg">#F1F5F9</color>
+    <color name="tint_slate_fg">#334155</color>
+</resources>
