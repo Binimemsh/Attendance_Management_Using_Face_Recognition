@@ -47,7 +47,7 @@
                         android:id="@+id/tvGreeting"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="#CBD5E1"
+                        android:textColor="@color/surface_subtle"
                         android:textSize="13sp"
                         tools:text="Good morning," />
 
@@ -75,7 +75,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/admin_subtitle"
-                            android:textColor="#94A3B8"
+                            android:textColor="@color/ink_muted"
                             android:textSize="12sp" />
 
                         <TextView
@@ -84,10 +84,10 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:background="@drawable/bg_pill_subtle"
-                            android:backgroundTint="#1E3F6B"
+                            android:backgroundTint="@color/brand_navy_light"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="2dp"
-                            android:textColor="#E2E8F0"
+                            android:textColor="@color/border_subtle"
                             android:textSize="10sp"
                             android:textStyle="bold"
                             android:visibility="gone"
@@ -314,6 +314,10 @@
 
             <include
                 android:id="@+id/dashMgmtUsers"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/dashMgmtFaceEnrollments"
                 layout="@layout/item_admin_management_card" />
 
             <TextView

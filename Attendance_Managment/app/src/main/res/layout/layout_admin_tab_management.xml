@@ -32,7 +32,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Accounts, academic structure &amp; scheduling"
-                android:textColor="#CBD5E1"
+                android:textColor="@color/surface_subtle"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -54,6 +54,10 @@
 
             <include
                 android:id="@+id/tabMgmtUsers"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtFaceEnrollments"
                 layout="@layout/item_admin_management_card" />
 
             <TextView

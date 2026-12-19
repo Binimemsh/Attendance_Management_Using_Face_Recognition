@@ -59,7 +59,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:importantForAccessibility="no"
-                android:maxLines="2"
+                android:maxLines="3"
                 tools:text="Accounts, roles, activation &amp; password resets" />
         </LinearLayout>
 

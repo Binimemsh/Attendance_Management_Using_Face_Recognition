@@ -22,6 +22,7 @@ public class TokenManager {
     private static final String KEY_BIOMETRIC_ENABLED = "key_biometric_enabled";
 
     private SharedPreferences sharedPreferences;
+    private boolean secureStorageAvailable = true;
 
     public TokenManager(Context context) {
         try {
@@ -37,12 +38,17 @@ public class TokenManager {
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             );
         } catch (Exception e) {
-            Log.e(TAG, "EncryptedSharedPreferences initialization failed, using private SharedPreferences fallback", e);
-            sharedPreferences = context.getApplicationContext().getSharedPreferences(FALLBACK_PREFS, Context.MODE_PRIVATE);
+            Log.e(TAG, "EncryptedSharedPreferences initialization failed; secure session storage unavailable", e);
+            secureStorageAvailable = false;
+            sharedPreferences = null;
         }
     }
 
     public void saveSession(String accessToken, String refreshToken, User user) {
+        if (!secureStorageAvailable || sharedPreferences == null) {
+            Log.e(TAG, "Refusing to save authentication tokens without secure storage");
+            return;
+        }
         SharedPreferences.Editor editor = sharedPreferences.edit();
         editor.putString(KEY_ACCESS_TOKEN, accessToken);
         editor.putString(KEY_REFRESH_TOKEN, refreshToken);
@@ -57,46 +63,57 @@ public class TokenManager {
     }
 
     public void updateAccessToken(String newAccessToken) {
+        if (!secureStorageAvailable || sharedPreferences == null) return;
         sharedPreferences.edit().putString(KEY_ACCESS_TOKEN, newAccessToken).apply();
     }
 
     public String getAccessToken() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_ACCESS_TOKEN, null);
     }
 
     public String getRefreshToken() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_REFRESH_TOKEN, null);
     }
 
     public String getUniversityId() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_UNIVERSITY_ID, null);
     }
 
     public String getUserRole() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_USER_ROLE, null);
     }
 
     public String getUserName() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_USER_NAME, null);
     }
 
     public String getUserEmail() {
+        if (!secureStorageAvailable || sharedPreferences == null) return null;
         return sharedPreferences.getString(KEY_USER_EMAIL, null);
     }
 
     public boolean isMustChangePassword() {
+        if (!secureStorageAvailable || sharedPreferences == null) return false;
         return sharedPreferences.getBoolean(KEY_MUST_CHANGE_PASSWORD, false);
     }
 
     public void setMustChangePassword(boolean value) {
+        if (!secureStorageAvailable || sharedPreferences == null) return;
         sharedPreferences.edit().putBoolean(KEY_MUST_CHANGE_PASSWORD, value).apply();
     }
 
     public boolean isBiometricEnabled() {
+        if (!secureStorageAvailable || sharedPreferences == null) return false;
         return sharedPreferences.getBoolean(KEY_BIOMETRIC_ENABLED, false);
     }
 
     public void setBiometricEnabled(boolean enabled) {
+        if (!secureStorageAvailable || sharedPreferences == null) return;
         sharedPreferences.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply();
     }
 
@@ -105,6 +122,7 @@ public class TokenManager {
     }
 
     public void clear() {
+        if (!secureStorageAvailable || sharedPreferences == null) return;
         boolean bioEnabled = isBiometricEnabled();
         String savedUniId = getUniversityId();
         sharedPreferences.edit().clear().apply();
@@ -118,6 +136,7 @@ public class TokenManager {
     }
 
     public void fullLogout() {
+        if (!secureStorageAvailable || sharedPreferences == null) return;
         sharedPreferences.edit().clear().apply();
     }
 }

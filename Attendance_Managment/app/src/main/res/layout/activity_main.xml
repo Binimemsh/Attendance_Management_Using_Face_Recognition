@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="@color/background_light"
+    android:background="@color/surface_bg"
     tools:context=".MainActivity">
 
     <LinearLayout
@@ -53,7 +53,8 @@
             android:layout_marginTop="8dp"
             android:paddingHorizontal="12dp"
             android:paddingVertical="4dp"
-            android:background="#E8F1F5"
+            android:background="@drawable/bg_pill_subtle"
+            android:backgroundTint="@color/primary_light"
             android:textColor="@color/primary"
             android:textSize="11sp"
             android:text="Server: http://10.0.2.2:8000/ (Tap to change)"
@@ -98,7 +99,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="#FFEBEE"
+                    android:background="@drawable/bg_error_banner"
                     android:padding="10dp"
                     android:textColor="@color/error_color"
                     android:textSize="13sp"

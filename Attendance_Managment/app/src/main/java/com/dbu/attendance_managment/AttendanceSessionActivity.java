@@ -9,13 +9,14 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Simple placeholder UI
-        TextView textView = new TextView(this);
+        setContentView(R.layout.activity_attendance_session);
         String courseCode = getIntent().getStringExtra("COURSE_CODE");
-        int courseId = getIntent().getIntExtra("COURSE_ID", -1);
-        textView.setText("Starting Session for: " + courseCode + "\n(Camera will go here)");
-        textView.setTextSize(20);
-        textView.setPadding(32, 32, 32, 32);
-        setContentView(textView);
+        ((TextView) findViewById(R.id.tvAttendanceSessionCourse)).setText(
+                courseCode == null || courseCode.trim().isEmpty() ? "Selected course" : courseCode);
+
+        com.google.android.material.appbar.MaterialToolbar toolbar =
+                findViewById(R.id.toolbarAttendanceSession);
+        toolbar.setNavigationOnClickListener(v -> finish());
+        findViewById(R.id.btnAttendanceSessionBack).setOnClickListener(v -> finish());
     }
 }

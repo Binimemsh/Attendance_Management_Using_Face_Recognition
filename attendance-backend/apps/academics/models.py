@@ -258,3 +258,136 @@ class LecturerAssignment(models.Model):
 
     def __str__(self):
         return f"{self.lecturer.staff_id} → {self.course.code} [{self.semester}]"
+
+
+class PersonalPlannerTask(models.Model):
+    CATEGORY_CHOICES = [
+        ('STUDY', 'Study'),
+        ('ASSIGNMENT', 'Assignment'),
+        ('PROJECT', 'Project'),
+        ('EXAM_PREPARATION', 'Exam preparation'),
+        ('PRESENTATION', 'Presentation'),
+        ('FINAL_YEAR_PROJECT', 'Final year project'),
+        ('PERSONAL', 'Personal'),
+    ]
+    PRIORITY_CHOICES = [
+        ('LOW', 'Low'),
+        ('MEDIUM', 'Medium'),
+        ('HIGH', 'High'),
+        ('URGENT', 'Urgent'),
+    ]
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('IN_PROGRESS', 'In progress'),
+        ('COMPLETED', 'Completed'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+
+    student = models.ForeignKey(
+        StudentProfile, on_delete=models.CASCADE, related_name='planner_tasks'
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    category = models.CharField(max_length=25, choices=CATEGORY_CHOICES, default='STUDY')
+    due_date = models.DateField(null=True, blank=True)
+    due_time = models.TimeField(null=True, blank=True)
+    priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default='MEDIUM')
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='PENDING')
+    reminder_enabled = models.BooleanField(default=False)
+    reminder_minutes_before = models.PositiveIntegerField(default=30)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['due_date', 'due_time', '-priority', '-created_at']
+
+    def __str__(self):
+        return f"{self.student.student_id}: {self.title}"
+
+
+class Assignment(models.Model):
+    STATUS_CHOICES = [
+        ('UPCOMING', 'Upcoming'),
+        ('OPEN', 'Open'),
+        ('CLOSED', 'Closed'),
+        ('COMPLETED', 'Completed'),
+    ]
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='assignments')
+    lecturer = models.ForeignKey(
+        LecturerProfile, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_assignments'
+    )
+    semester = models.ForeignKey(
+        Semester, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='assignments'
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    issue_date = models.DateField(null=True, blank=True)
+    deadline = models.DateTimeField(null=True, blank=True)
+    max_marks = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    instructions = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='OPEN')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['deadline', 'title']
+
+
+class Examination(models.Model):
+    TYPE_CHOICES = [
+        ('QUIZ', 'Quiz'),
+        ('MIDTERM', 'Midterm'),
+        ('FINAL', 'Final'),
+        ('PRACTICAL', 'Practical'),
+        ('OTHER', 'Other'),
+    ]
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='examinations')
+    semester = models.ForeignKey(
+        Semester, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='examinations'
+    )
+    examination_type = models.CharField(max_length=10, choices=TYPE_CHOICES)
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    location = models.CharField(max_length=150, blank=True)
+    instructions = models.TextField(blank=True)
+    status = models.CharField(max_length=15, default='SCHEDULED')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['date', 'start_time', 'course']
+
+
+class AcademicCalendarEvent(models.Model):
+    CATEGORY_CHOICES = [
+        ('SEMESTER_START', 'Semester start'),
+        ('SEMESTER_END', 'Semester end'),
+        ('REGISTRATION', 'Registration'),
+        ('EXAMINATION', 'Examination period'),
+        ('HOLIDAY', 'Holiday'),
+        ('UNIVERSITY_EVENT', 'University event'),
+        ('DEADLINE', 'Academic deadline'),
+        ('OTHER', 'Other'),
+    ]
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    is_all_day = models.BooleanField(default=True)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    status = models.CharField(max_length=15, default='SCHEDULED')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['start_date', 'start_time', 'title']
+
+    def clean(self):
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError('End date must not be before start date.')

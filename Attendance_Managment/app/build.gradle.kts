@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.security.crypto)
     implementation(libs.androidx.biometric)
+    implementation(libs.mlkit.face.detection)
 
     // Testing
     testImplementation(libs.junit)

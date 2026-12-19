@@ -1,310 +1,339 @@
 package com.dbu.attendance_managment;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.EditText;
+import android.view.inputmethod.EditorInfo;
+import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.app.AlertDialog;
-import java.util.HashMap;
-import java.util.Map;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.dbu.attendance_managment.api.RetrofitClient;
 import com.dbu.attendance_managment.auth.AuthHelper;
 import com.dbu.attendance_managment.auth.TokenManager;
+import com.dbu.attendance_managment.models.AcademicModels;
 import com.dbu.attendance_managment.models.AdminModels;
 import com.dbu.attendance_managment.models.User;
+import com.google.android.material.textfield.TextInputEditText;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
 public class UserManagementActivity extends AppCompatActivity {
+    private static final int PAGE_SIZE = 20;
+    private final List<User> users = new ArrayList<>();
+    private final Map<String, String> departmentIds = new LinkedHashMap<>();
+    private final Map<String, String> programIds = new LinkedHashMap<>();
+    private final Map<String, String> roleValues = new LinkedHashMap<>();
     private TokenManager tokenManager;
-    private Call<AdminModels.UserPage> call;
     private ProgressBar progress;
-    private TextView output;
+    private TextView error;
+    private TextView empty;
+    private TextView pageLabel;
+    private TextInputEditText searchView;
+    private AutoCompleteTextView roleView;
+    private AutoCompleteTextView departmentView;
+    private AutoCompleteTextView programView;
+    private AutoCompleteTextView statusView;
+    private AdminUserAdapter adapter;
+    private ActivityResultLauncher<Intent> screenLauncher;
+    private Call<AdminModels.UserPage> listCall;
+    private Call<List<AcademicModels.Program>> filterProgramCall;
     private String roleFilter;
+    private String departmentFilter;
+    private String programFilter;
     private String activeFilter;
-    private boolean submitting;
+    private int page = 1;
+    private int totalCount;
+    private boolean loading;
 
-    @Override protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        setContentView(R.layout.activity_admin_list);
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_admin_user_management);
         tokenManager = new TokenManager(this);
-        progress = findViewById(R.id.progressAdminList);
-        output = findViewById(R.id.tvAdminList);
-        ((TextView) findViewById(R.id.tvAdminListTitle)).setText("User Management");
-        LinearLayout root = (LinearLayout) findViewById(R.id.tvAdminList).getParent().getParent();
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button create = new Button(this); create.setText("Create");
-        Button edit = new Button(this); edit.setText("Edit");
-        Button state = new Button(this); state.setText("Activate/Deactivate");
-        Button filter = new Button(this); filter.setText("Filter");
-        create.setOnClickListener(v -> showCreateDialog());
-        edit.setOnClickListener(v -> showEditDialog());
-        state.setOnClickListener(v -> showStateDialog());
-        filter.setOnClickListener(v -> showFilterDialog());
-        actions.addView(create); actions.addView(edit); actions.addView(state); actions.addView(filter);
-        root.addView(actions, 2);
-        findViewById(R.id.btnAdminSearch).setOnClickListener(v ->
-                load(((EditText) findViewById(R.id.etAdminSearch)).getText().toString().trim()));
-        load("");
-    }
+        progress = findViewById(R.id.progressAdminUsers);
+        error = findViewById(R.id.tvAdminUsersError);
+        empty = findViewById(R.id.tvAdminUsersEmpty);
+        pageLabel = findViewById(R.id.tvAdminUsersPage);
+        searchView = findViewById(R.id.etAdminUserSearch);
+        roleView = findViewById(R.id.actAdminUserRole);
+        departmentView = findViewById(R.id.actAdminUserDepartment);
+        programView = findViewById(R.id.actAdminUserProgram);
+        statusView = findViewById(R.id.actAdminUserStatus);
+        RecyclerView list = findViewById(R.id.rvAdminUsers);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        adapter = new AdminUserAdapter(users, this::openUser);
+        list.setAdapter(adapter);
+        screenLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK) loadUsers(false);
+                });
 
-    private LinearLayout formLayout(EditText... fields) {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(48, 16, 48, 16);
-        for (EditText field : fields) layout.addView(field);
-        return layout;
-    }
-
-    private EditText field(String hint, String text) {
-        EditText f = new EditText(this);
-        f.setHint(hint);
-        f.setText(text);
-        return f;
-    }
-
-    private void showCreateDialog() {
-        EditText id = field("DBU University ID", "");
-        EditText role = field("Role (STUDENT/LECTURER/DEPARTMENT_HEAD/ADMIN)", "STUDENT");
-        EditText first = field("First name", "");
-        EditText last = field("Last name", "");
-        EditText email = field("Email", "");
-        EditText dept = field("Department ID (required for Department Head)", "");
-        EditText program = field("Program ID (optional student)", "");
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Create Account");
-        b.setView(formLayout(id, role, first, last, email, dept, program));
-        b.setNegativeButton("Cancel", null);
-        b.setPositiveButton("Create", (d, w) -> {
-            String sid = id.getText().toString().trim().toUpperCase();
-            String srole = role.getText().toString().trim().toUpperCase();
-            if (!sid.matches("^DBU[A-Za-z0-9_-]{4,20}$")) {
-                Toast.makeText(this, "Invalid DBU University ID", Toast.LENGTH_LONG).show(); return;
-            }
-            if (!srole.matches("STUDENT|LECTURER|DEPARTMENT_HEAD|ADMIN")) {
-                Toast.makeText(this, "Invalid role", Toast.LENGTH_LONG).show(); return;
-            }
-            Map<String, Object> body = new HashMap<>();
-            body.put("university_id", sid);
-            body.put("role", srole);
-            body.put("first_name", first.getText().toString().trim());
-            body.put("last_name", last.getText().toString().trim());
-            body.put("email", email.getText().toString().trim());
-            if (!dept.getText().toString().trim().isEmpty())
-                body.put("department_id", Integer.parseInt(dept.getText().toString().trim()));
-            if (!program.getText().toString().trim().isEmpty())
-                body.put("program_id", Integer.parseInt(program.getText().toString().trim()));
-            provision(body);
+        bindFilterDropdowns();
+        findViewById(R.id.btnAdminUserCreate).setOnClickListener(v -> {
+            Intent intent = new Intent(this, AdminUserFormActivity.class);
+            screenLauncher.launch(intent);
         });
-        b.show();
+        findViewById(R.id.btnAdminUserFilters).setOnClickListener(v -> {
+            LinearLayout panel = findViewById(R.id.layoutAdminUserFilters);
+            panel.setVisibility(panel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        });
+        findViewById(R.id.btnAdminUserApplyFilters).setOnClickListener(v -> loadUsers(false));
+        findViewById(R.id.btnAdminUsersNext).setOnClickListener(v -> loadUsers(true));
+        findViewById(R.id.btnAdminSearch).setOnClickListener(v -> loadUsers(false));
+        searchView.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                loadUsers(false);
+                return true;
+            }
+            return false;
+        });
+        loadDepartmentFilterOptions();
+        loadUsers(false);
     }
 
-    private void provision(Map<String, Object> body) {
-        if (submitting) return;
-        submitting = true;
-        progress.setVisibility(View.VISIBLE);
+    private void bindFilterDropdowns() {
+        List<String> roleLabels = AdminUserRoles.filterLabels();
+        roleValues.put(roleLabels.get(0), "");
+        for (String label : AdminUserRoles.labels()) {
+            roleValues.put(label, AdminUserRoles.backendValue(label));
+        }
+        setDropdown(roleView, roleLabels, roleValues, label -> {
+            String value = roleValues.get(label);
+            roleFilter = value == null || value.isEmpty() ? null : value;
+        }, "All roles");
+
+        Map<String, String> statusValues = new LinkedHashMap<>();
+        statusValues.put("Any status", "");
+        statusValues.put("Active", "true");
+        statusValues.put("Inactive", "false");
+        setDropdown(statusView, new ArrayList<>(statusValues.keySet()), statusValues, label -> {
+            String value = statusValues.get(label);
+            activeFilter = value == null || value.isEmpty() ? null : value;
+        }, "Any status");
+        setDropdown(departmentView, new ArrayList<>(), departmentIds, label -> {
+            String value = departmentIds.get(label);
+            departmentFilter = value == null || value.isEmpty() ? null : value;
+            programFilter = null;
+            programView.setText("All programs", false);
+            loadProgramFilterOptions(departmentFilter);
+        }, "Loading departments...");
+        setDropdown(programView, new ArrayList<>(), programIds, label -> {
+            String value = programIds.get(label);
+            programFilter = value == null || value.isEmpty() ? null : value;
+        }, "Select department first");
+    }
+
+    private interface Selection {
+        void onSelected(String label);
+    }
+
+    private void setDropdown(AutoCompleteTextView view, List<String> labels,
+                             Map<String, String> values, Selection selection, String initial) {
+        view.setThreshold(1);
+        view.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        view.setText(initial, false);
+        view.setOnItemClickListener((parent, itemView, position, id) ->
+                selection.onSelected(String.valueOf(parent.getItemAtPosition(position))));
+    }
+
+    private void loadDepartmentFilterOptions() {
         String access = tokenManager.getAccessToken();
-        RetrofitClient.getApiService(this).provisionAdminUser("Bearer " + access, body)
-                .enqueue(new Callback<Map<String, Object>>() {
-                    @Override public void onResponse(Call<Map<String, Object>> c, Response<Map<String, Object>> r) {
-                        submitting = false;
-                        progress.setVisibility(View.GONE);
-                        if (!r.isSuccessful()) {
-                            Toast.makeText(UserManagementActivity.this,
-                                    "Create failed: " + r.message(), Toast.LENGTH_LONG).show(); return;
+        if (access == null) {
+            AuthHelper.logout(this, tokenManager);
+            return;
+        }
+        RetrofitClient.getApiService(this).getDepartments("Bearer " + access)
+                .enqueue(new Callback<List<AcademicModels.Department>>() {
+                    @Override
+                    public void onResponse(Call<List<AcademicModels.Department>> call,
+                                           Response<List<AcademicModels.Department>> response) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            showError("Could not load department filters.");
+                            departmentView.setText("Departments unavailable", false);
+                            return;
                         }
-                        Toast.makeText(UserManagementActivity.this, "Account created", Toast.LENGTH_LONG).show();
-                        load("");
+                        departmentIds.clear();
+                        List<String> labels = new ArrayList<>();
+                        labels.add("All departments");
+                        departmentIds.put(labels.get(0), "");
+                        for (AcademicModels.Department department : response.body()) {
+                            String label = department.name;
+                            labels.add(label);
+                            departmentIds.put(label, String.valueOf(department.id));
+                        }
+                        if (response.body().isEmpty()) {
+                            departmentView.setText("No departments available", false);
+                        } else {
+                            updateDropdown(departmentView, labels, "All departments");
+                            loadProgramFilterOptions(null);
+                        }
                     }
-                    @Override public void onFailure(Call<Map<String, Object>> c, Throwable t) {
-                        submitting = false;
-                        progress.setVisibility(View.GONE);
-                        Toast.makeText(UserManagementActivity.this, "Network error: " + t.getMessage(), Toast.LENGTH_LONG).show();
+
+                    @Override
+                    public void onFailure(Call<List<AcademicModels.Department>> call, Throwable t) {
+                        showError("Network error while loading departments.");
+                        departmentView.setText("Departments unavailable", false);
                     }
                 });
     }
 
-    private void showEditDialog() {
-        EditText id = field("User ID", "");
-        EditText first = field("First name", "");
-        EditText last = field("Last name", "");
-        EditText email = field("Email", "");
-        EditText dept = field("Department ID", "");
-        EditText program = field("Program ID", "");
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Edit Account");
-        b.setView(formLayout(id, first, last, email, dept, program));
-        b.setNegativeButton("Cancel", null);
-        b.setPositiveButton("Save", (d, w) -> {
-            try {
-                int uid = Integer.parseInt(id.getText().toString().trim());
-                Map<String, Object> body = new HashMap<>();
-                body.put("first_name", first.getText().toString().trim());
-                body.put("last_name", last.getText().toString().trim());
-                body.put("email", email.getText().toString().trim());
-                if (!dept.getText().toString().trim().isEmpty())
-                    body.put("department_id", Integer.parseInt(dept.getText().toString().trim()));
-                if (!program.getText().toString().trim().isEmpty())
-                    body.put("program_id", Integer.parseInt(program.getText().toString().trim()));
-                patchUser(uid, body);
-            } catch (Exception e) {
-                Toast.makeText(this, "User ID and IDs must be numeric", Toast.LENGTH_LONG).show();
+    private void loadProgramFilterOptions(String departmentId) {
+        String access = tokenManager.getAccessToken();
+        if (access == null) return;
+        if (filterProgramCall != null) filterProgramCall.cancel();
+        programView.setEnabled(false);
+        programView.setText("Loading programs...", false);
+        filterProgramCall = RetrofitClient.getApiService(this)
+                .getPrograms("Bearer " + access, departmentId);
+        filterProgramCall.enqueue(new Callback<List<AcademicModels.Program>>() {
+            @Override
+            public void onResponse(Call<List<AcademicModels.Program>> call,
+                                   Response<List<AcademicModels.Program>> response) {
+                if (call.isCanceled()) return;
+                programView.setEnabled(true);
+                if (!response.isSuccessful() || response.body() == null) {
+                    programView.setText("Programs unavailable", false);
+                    showError("Could not load program filters.");
+                    return;
+                }
+                programIds.clear();
+                List<String> labels = new ArrayList<>();
+                labels.add("All programs");
+                programIds.put(labels.get(0), "");
+                for (AcademicModels.Program program : response.body()) {
+                    String label = program.name + " (" + program.departmentName + ")";
+                    labels.add(label);
+                    programIds.put(label, String.valueOf(program.id));
+                }
+                updateDropdown(programView, labels,
+                        response.body().isEmpty() ? "No programs available" : "All programs");
+            }
+
+            @Override
+            public void onFailure(Call<List<AcademicModels.Program>> call, Throwable t) {
+                if (call.isCanceled()) return;
+                programView.setEnabled(true);
+                programView.setText("Programs unavailable", false);
+                showError("Network error while loading programs.");
             }
         });
-        b.show();
     }
 
-    private void patchUser(int uid, Map<String, Object> body) {
+    private void updateDropdown(AutoCompleteTextView view, List<String> labels, String selected) {
+        view.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        view.setText(selected, false);
+    }
+
+    private void openUser(User user) {
+        Intent intent = new Intent(this, AdminUserDetailActivity.class);
+        intent.putExtra("user_id", user.getId());
+        screenLauncher.launch(intent);
+    }
+
+    private void loadUsers(boolean nextPage) {
+        if (loading) return;
+        if (nextPage) {
+            if (users.size() >= totalCount) return;
+            page++;
+        } else {
+            page = 1;
+            users.clear();
+            adapter.notifyDataSetChanged();
+            empty.setVisibility(View.GONE);
+            findViewById(R.id.btnAdminUsersNext).setVisibility(View.GONE);
+            pageLabel.setText("Loading users...");
+        }
+        String access = tokenManager.getAccessToken();
+        if (access == null) {
+            AuthHelper.logout(this, tokenManager);
+            return;
+        }
+        loading = true;
         progress.setVisibility(View.VISIBLE);
-        String access = tokenManager.getAccessToken();
-        RetrofitClient.getApiService(this).patchAdminUser("Bearer " + access, uid, body)
-                .enqueue(new Callback<User>() {
-                    @Override public void onResponse(Call<User> c, Response<User> r) {
-                        progress.setVisibility(View.GONE);
-                        if (!r.isSuccessful()) {
-                            Toast.makeText(UserManagementActivity.this, "Update failed: " + r.message(), Toast.LENGTH_LONG).show(); return;
-                        }
-                        Toast.makeText(UserManagementActivity.this, "Account updated", Toast.LENGTH_LONG).show();
-                        load("");
-                    }
-                    @Override public void onFailure(Call<User> c, Throwable t) {
-                        progress.setVisibility(View.GONE);
-                        Toast.makeText(UserManagementActivity.this, "Network error: " + t.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                });
-    }
-
-    private void showStateDialog() {
-        EditText id = field("User ID", "");
-        String[] options = {"Activate", "Deactivate", "Reset password"};
-        new AlertDialog.Builder(this).setTitle("Sensitive Account Action")
-                .setView(formLayout(id))
-                .setItems(options, (dialog, which) -> {
-                    try {
-                        int uid = Integer.parseInt(id.getText().toString().trim());
-                        if (which == 0) setActive(uid, true);
-                        else if (which == 1) setActive(uid, false);
-                        else resetPassword(uid);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "A numeric User ID is required", Toast.LENGTH_LONG).show();
-                    }
-                }).setNegativeButton("Cancel", null).show();
-    }
-
-    private void setActive(int uid, boolean active) {
-        String access = tokenManager.getAccessToken();
-        Call<Map<String, Object>> call = active
-                ? RetrofitClient.getApiService(this).activateAdminUser("Bearer " + access, uid)
-                : RetrofitClient.getApiService(this).deactivateAdminUser("Bearer " + access, uid);
-        call.enqueue(new Callback<Map<String, Object>>() {
-            @Override public void onResponse(Call<Map<String, Object>> c, Response<Map<String, Object>> r) {
-                if (!r.isSuccessful()) {
-                    Toast.makeText(UserManagementActivity.this, "Action failed: " + r.message(), Toast.LENGTH_LONG).show(); return;
-                }
-                Toast.makeText(UserManagementActivity.this, active ? "Account activated" : "Account deactivated", Toast.LENGTH_LONG).show();
-                load("");
-            }
-            @Override public void onFailure(Call<Map<String, Object>> c, Throwable t) {
-                Toast.makeText(UserManagementActivity.this, "Network error: " + t.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private void showFilterDialog() {
-        EditText role = field("Role filter (blank, STUDENT, LECTURER, DEPARTMENT_HEAD, ADMIN)",
-                roleFilter == null ? "" : roleFilter);
-        EditText active = field("Active filter (blank, true, false)",
-                activeFilter == null ? "" : activeFilter);
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Filter Users");
-        b.setView(formLayout(role, active));
-        b.setNegativeButton("Cancel", null);
-        b.setPositiveButton("Apply", (d, w) -> {
-            roleFilter = role.getText().toString().trim().toUpperCase();
-            activeFilter = active.getText().toString().trim().toLowerCase();
-            if (!roleFilter.isEmpty() &&
-                    !roleFilter.matches("STUDENT|LECTURER|DEPARTMENT_HEAD|ADMIN")) {
-                Toast.makeText(this, "Invalid role filter", Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (!activeFilter.isEmpty() && !activeFilter.matches("true|false")) {
-                Toast.makeText(this, "Active filter must be true or false", Toast.LENGTH_LONG).show();
-                return;
-            }
-            load(((EditText) findViewById(R.id.etAdminSearch)).getText().toString().trim());
-        });
-        b.show();
-    }
-
-    private void resetPassword(int uid) {
-        new AlertDialog.Builder(this).setTitle("Reset password")
-                .setMessage("Generate a temporary password and require the user to change it?")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Reset", (d, w) -> {
-                    String access = tokenManager.getAccessToken();
-                    RetrofitClient.getApiService(this).resetAdminUserPassword("Bearer " + access, uid)
-                            .enqueue(new Callback<Map<String, Object>>() {
-                                @Override public void onResponse(Call<Map<String, Object>> c, Response<Map<String, Object>> r) {
-                                    if (!r.isSuccessful()) {
-                                        Toast.makeText(UserManagementActivity.this, "Reset failed: " + r.message(), Toast.LENGTH_LONG).show(); return;
-                                    }
-                                    Object password = r.body() == null ? null : r.body().get("temporary_password");
-                                    Toast.makeText(UserManagementActivity.this,
-                                            password == null ? "Password reset" : "Temporary password: " + password,
-                                            Toast.LENGTH_LONG).show();
-                                }
-                                @Override public void onFailure(Call<Map<String, Object>> c, Throwable t) {
-                                    Toast.makeText(UserManagementActivity.this, "Network error: " + t.getMessage(), Toast.LENGTH_LONG).show();
-                                }
-                            });
-                }).show();
-    }
-
-    private void load(String search) {
-        progress.setVisibility(View.VISIBLE);
-        String access = tokenManager.getAccessToken();
-        if (access == null) { AuthHelper.logout(this, tokenManager); return; }
-        call = RetrofitClient.getApiService(this).getAdminUsers(
-                "Bearer " + access,
-                search,
-                roleFilter,
-                null,
-                null,
-                activeFilter);
-        call.enqueue(new Callback<AdminModels.UserPage>() {
-            @Override public void onResponse(Call<AdminModels.UserPage> c, Response<AdminModels.UserPage> r) {
-                if (isFinishing()) return;
+        error.setVisibility(View.GONE);
+        findViewById(R.id.btnAdminUsersNext).setEnabled(false);
+        String search = searchView.getText() == null ? "" : searchView.getText().toString().trim();
+        listCall = RetrofitClient.getApiService(this).getAdminUsers(
+                "Bearer " + access, search, roleFilter, departmentFilter,
+                programFilter, activeFilter, page, PAGE_SIZE);
+        listCall.enqueue(new Callback<AdminModels.UserPage>() {
+            @Override
+            public void onResponse(Call<AdminModels.UserPage> call,
+                                   Response<AdminModels.UserPage> response) {
+                loading = false;
                 progress.setVisibility(View.GONE);
-                if (r.code() == 401) { AuthHelper.logout(UserManagementActivity.this, tokenManager); return; }
-                if (!r.isSuccessful() || r.body() == null) {
-                    output.setText("Unable to load users."); return;
-                }
-                if (r.body().results == null || r.body().results.isEmpty()) {
-                    output.setText("No users found."); return;
-                }
-                StringBuilder b = new StringBuilder();
-                for (User u : r.body().results) {
-                    b.append("ID ").append(u.getId()).append(" | ")
-                            .append(u.getUniversityId()).append(" — ").append(u.getFullName())
-                            .append(" (").append(u.getRole()).append(", ")
-                            .append(u.isActive() ? "Active" : "Inactive").append(")\n");
-                }
-                output.setText(b.toString().trim());
-            }
-            @Override public void onFailure(Call<AdminModels.UserPage> c, Throwable t) {
+                findViewById(R.id.btnAdminUsersNext).setEnabled(true);
                 if (isFinishing()) return;
+                if (response.code() == 401) {
+                    AuthHelper.logout(UserManagementActivity.this, tokenManager);
+                    return;
+                }
+                if (!response.isSuccessful() || response.body() == null) {
+                    if (nextPage) page--;
+                    showError(apiError(response));
+                    return;
+                }
+                AdminModels.UserPage result = response.body();
+                totalCount = result.count;
+                page = result.page;
+                if (result.results != null) users.addAll(result.results);
+                adapter.notifyDataSetChanged();
+                empty.setVisibility(users.isEmpty() ? View.VISIBLE : View.GONE);
+                findViewById(R.id.btnAdminUsersNext).setVisibility(
+                        users.size() < totalCount ? View.VISIBLE : View.GONE);
+                pageLabel.setText("Page " + page + " | " + users.size() + " of " + totalCount + " users");
+            }
+
+            @Override
+            public void onFailure(Call<AdminModels.UserPage> call, Throwable t) {
+                loading = false;
                 progress.setVisibility(View.GONE);
-                output.setText("Network error: " + t.getMessage());
+                findViewById(R.id.btnAdminUsersNext).setEnabled(true);
+                if (isFinishing() || call.isCanceled()) return;
+                if (nextPage) page--;
+                showError("Network error while loading users. Check the server connection.");
             }
         });
     }
 
-    @Override protected void onDestroy() {
-        if (call != null) call.cancel();
+    private String apiError(Response<?> response) {
+        if (response.errorBody() == null) return "Unable to load users (HTTP " + response.code() + ").";
+        try {
+            org.json.JSONObject body = new org.json.JSONObject(response.errorBody().string());
+            java.util.Iterator<String> keys = body.keys();
+            if (!keys.hasNext()) return "Unable to load users (HTTP " + response.code() + ").";
+            String key = keys.next();
+            return key + ": " + body.opt(key);
+        } catch (java.io.IOException | org.json.JSONException ex) {
+            return "Unable to load users (HTTP " + response.code() + ").";
+        }
+    }
+
+    private void showError(String message) {
+        error.setText(message);
+        error.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (listCall != null) listCall.cancel();
+        if (filterProgramCall != null) filterProgramCall.cancel();
         super.onDestroy();
     }
 }

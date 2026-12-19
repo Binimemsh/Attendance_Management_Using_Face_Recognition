@@ -26,6 +26,7 @@ class User(AbstractUser):
     failed_login_attempts = models.PositiveIntegerField(default=0)
     lockout_until = models.DateTimeField(null=True, blank=True)
     must_change_password = models.BooleanField(default=False)
+    password_changed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -77,6 +78,9 @@ class StudentProfile(models.Model):
     )
     admission_year = models.PositiveIntegerField(default=2026)
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='ACTIVE')
+    profile_image = models.ImageField(
+        upload_to='student_profiles/', null=True, blank=True
+    )
 
     def __str__(self):
         return f"Student: {self.student_id} - {self.department}"
@@ -154,3 +158,24 @@ class PasswordResetToken(models.Model):
 
     def __str__(self):
         return f"ResetToken for {self.user.university_id}"
+
+
+class StudentNotification(models.Model):
+    student = models.ForeignKey(
+        'accounts.StudentProfile', on_delete=models.CASCADE,
+        related_name='notifications'
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    category = models.CharField(max_length=50, default='GENERAL')
+    is_read = models.BooleanField(default=False)
+    navigation_destination = models.CharField(max_length=255, blank=True)
+    related_entity_type = models.CharField(max_length=100, blank=True)
+    related_entity_id = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.student.student_id}: {self.title}"

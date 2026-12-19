@@ -29,10 +29,35 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".StudentDashboardActivity" />
+        <activity android:name=".StudentDashboardActivity" android:launchMode="singleTop" />
+        <activity android:name=".StudentModuleActivity" />
+        <activity android:name=".FaceEnrollmentActivity" android:launchMode="singleTop" />
+        <activity android:name=".FaceEnrollmentReviewActivity" />
         <activity android:name=".LecturerDashboardActivity" />
+        <activity android:name=".DepartmentHeadDashboardActivity" />
+        <activity android:name=".DepartmentHeadManagementActivity" />
+        <activity android:name=".DepartmentHeadStudentListActivity" />
+        <activity android:name=".DepartmentHeadStudentFormActivity" />
+        <activity android:name=".DepartmentHeadLecturerListActivity" />
+        <activity android:name=".DepartmentHeadLecturerFormActivity" />
+        <activity android:name=".DepartmentHeadProgramListActivity" />
+        <activity android:name=".DepartmentHeadProgramFormActivity" />
+        <activity android:name=".DepartmentHeadCourseListActivity" />
+        <activity android:name=".DepartmentHeadCourseFormActivity" />
+        <activity android:name=".DepartmentHeadScheduleListActivity" />
+        <activity android:name=".DepartmentHeadScheduleFormActivity" />
+        <activity android:name=".DepartmentHeadTimetableActivity" />
+        <activity android:name=".DepartmentHeadAssignmentListActivity" />
+        <activity android:name=".DepartmentHeadAttendanceListActivity" />
+        <activity android:name=".DepartmentHeadAttendanceDetailActivity" />
+        <activity android:name=".DepartmentHeadActivityListActivity" />
+        <activity android:name=".DepartmentHeadReportActivity" />
+        <activity android:name=".DepartmentHeadProfileActivity" />
         <activity android:name=".AdminDashboardActivity" />
         <activity android:name=".UserManagementActivity" />
+        <activity android:name=".AdminUserFormActivity" />
+        <activity android:name=".AdminUserDetailActivity" />
+        <activity android:name=".DepartmentManagementActivity" />
         <activity android:name=".AcademicManagementActivity" />
         <activity android:name=".AuditActivity" />
         <activity android:name=".AttendanceSessionActivity" />

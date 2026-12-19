@@ -1,5 +1,8 @@
 import uuid
 import secrets
+import string
+import hashlib
+import re
 from datetime import timedelta
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
@@ -15,11 +18,82 @@ from .models import (
 from .validators import validate_university_id
 
 
+def generate_unique_username(first_name='', last_name='', university_id=''):
+    parts = [re.sub(r'[^a-z0-9]+', '', part.lower()) for part in (first_name, last_name)]
+    parts = [part for part in parts if part]
+    if len(parts) == 2:
+        base = f"{parts[0]}.{parts[1]}"
+    elif parts:
+        base = parts[0]
+    else:
+        base = re.sub(r'[^a-z0-9]+', '.', university_id.lower()).strip('.')
+    base = base[:150] or 'dbu.user'
+    candidate = base
+    counter = 2
+    while User.objects.filter(username__iexact=candidate).exists():
+        candidate = f"{base}{counter}"
+        counter += 1
+    return candidate
+
+
+def generate_temporary_password(length=20):
+    if length < 16:
+        length = 16
+    alphabet = string.ascii_uppercase + string.ascii_lowercase + string.digits + "!@#$%^&*_-+=?"
+    while True:
+        chars = [
+            secrets.choice(string.ascii_uppercase),
+            secrets.choice(string.ascii_lowercase),
+            secrets.choice(string.digits),
+            secrets.choice("!@#$%^&*_-+=?"),
+        ]
+        chars.extend(secrets.choice(alphabet) for _ in range(length - 4))
+        secrets.SystemRandom().shuffle(chars)
+        password = ''.join(chars)
+        if len(password) >= 16:
+            return password
+
+
 class StudentProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = StudentProfile
         fields = ['student_id', 'department', 'department_record', 'program',
                   'admission_year', 'status']
+
+
+class StudentSelfProfileSerializer(serializers.ModelSerializer):
+    university_id = serializers.CharField(source='user.university_id', read_only=True)
+    full_name = serializers.SerializerMethodField()
+    department_name = serializers.CharField(
+        source='department_record.name', read_only=True, default=None
+    )
+    program_name = serializers.CharField(
+        source='program.name', read_only=True, default=None
+    )
+    degree_level = serializers.CharField(
+        source='program.degree_level', read_only=True, default=None
+    )
+    email = serializers.EmailField(source='user.email', read_only=True)
+    phone_number = serializers.CharField(source='user.phone_number', read_only=True)
+    profile_image = serializers.ImageField(required=False)
+
+    class Meta:
+        model = StudentProfile
+        fields = [
+            'university_id', 'full_name', 'student_id', 'department',
+            'department_name', 'department_record', 'program', 'program_name',
+            'degree_level', 'admission_year', 'status', 'email', 'phone_number',
+            'profile_image'
+        ]
+        read_only_fields = [
+            'university_id', 'full_name', 'student_id', 'department',
+            'department_name', 'department_record', 'program', 'program_name',
+            'degree_level', 'admission_year', 'status', 'email', 'phone_number'
+        ]
+
+    def get_full_name(self, obj):
+        name = f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return name or obj.user.university_id
 
 
 class LecturerProfileSerializer(serializers.ModelSerializer):
@@ -47,6 +121,8 @@ class UserSerializer(serializers.ModelSerializer):
     lecturer_profile = LecturerProfileSerializer(read_only=True)
     department_head_profile = DepartmentHeadProfileSerializer(read_only=True)
     admin_profile = AdminProfileSerializer(read_only=True)
+    department_name = serializers.SerializerMethodField()
+    program_name = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -58,6 +134,8 @@ class UserSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'role',
+            'department_name',
+            'program_name',
             'phone_number',
             'must_change_password',
             'is_active',
@@ -69,23 +147,50 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'must_change_password']
 
+    def get_department_name(self, obj):
+        student = getattr(obj, 'student_profile', None)
+        if student:
+            return student.department_record.name if student.department_record else student.department
+        lecturer = getattr(obj, 'lecturer_profile', None)
+        if lecturer:
+            return lecturer.department_record.name if lecturer.department_record else lecturer.department
+        department_head = getattr(obj, 'department_head_profile', None)
+        if department_head:
+            return department_head.department.name
+        admin = getattr(obj, 'admin_profile', None)
+        return admin.department if admin else None
+
+    def get_program_name(self, obj):
+        student = getattr(obj, 'student_profile', None)
+        return student.program.name if student and student.program else None
+
 
 class LoginSerializer(serializers.Serializer):
-    university_id = serializers.CharField(required=True)
+    university_id = serializers.CharField(required=False, allow_blank=True)
+    username = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField(required=True, write_only=True)
     device_id = serializers.CharField(required=False, allow_blank=True, default='')
     device_name = serializers.CharField(required=False, allow_blank=True, default='')
 
     def validate(self, attrs):
         university_id = attrs.get('university_id', '').strip()
+        username = attrs.get('username', '').strip()
+        login_identifier = username or university_id
+        if not login_identifier:
+            raise ValidationError({'university_id': 'University ID or username is required.'})
         password = attrs.get('password')
         device_id = attrs.get('device_id', '')
         device_name = attrs.get('device_name', '')
 
         try:
-            user = User.objects.get(university_id__iexact=university_id)
+            user = User.objects.get(username__iexact=login_identifier)
+            if not user.username:
+                raise User.DoesNotExist
         except User.DoesNotExist:
-            raise AuthenticationFailed("Invalid university ID or password.")
+            try:
+                user = User.objects.get(university_id__iexact=login_identifier)
+            except User.DoesNotExist:
+                raise AuthenticationFailed("Invalid university ID or password.")
 
         if not user.is_active:
             raise AuthenticationFailed("Account is deactivated. Please contact the administrator.")
@@ -159,8 +264,36 @@ class ChangePasswordSerializer(serializers.Serializer):
         user = self.context['request'].user
         user.set_password(self.validated_data['new_password'])
         user.must_change_password = False
-        user.save()
+        user.password_changed_at = timezone.now()
+        user.save(update_fields=['password', 'must_change_password', 'password_changed_at', 'updated_at'])
+        DeviceSession.objects.filter(user=user).update(is_revoked=True)
         return user
+
+
+class FirstLoginPasswordChangeSerializer(ChangePasswordSerializer):
+    device_id = serializers.CharField(required=False, allow_blank=True, default='')
+    device_name = serializers.CharField(required=False, allow_blank=True, default='')
+
+    def save(self):
+        user = self.context['request'].user
+        super().save()
+
+        refresh = RefreshToken.for_user(user)
+        jti = refresh.get('jti', '')
+        request = self.context.get('request')
+        DeviceSession.objects.create(
+            user=user,
+            device_id=self.validated_data.get('device_id', ''),
+            device_name=self.validated_data.get('device_name', '') or 'Mobile Client',
+            refresh_token_jti=jti,
+            ip_address=request.META.get('REMOTE_ADDR') if request else None,
+            user_agent=request.META.get('HTTP_USER_AGENT', '') if request else '',
+        )
+        return {
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
+            'user': UserSerializer(user).data,
+        }
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):
@@ -190,7 +323,7 @@ class PasswordResetRequestSerializer(serializers.Serializer):
         token_str = secrets.token_urlsafe(32)
         reset_obj = PasswordResetToken.objects.create(
             user=user,
-            token_hash=token_str,
+            token_hash=hashlib.sha256(token_str.encode('utf-8')).hexdigest(),
             expires_at=timezone.now() + timedelta(hours=1),
         )
         return token_str
@@ -209,8 +342,9 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         if new_password != confirm_password:
             raise ValidationError({'confirm_password': "Passwords do not match."})
 
+        token_hash = hashlib.sha256(token_str.encode('utf-8')).hexdigest()
         try:
-            token_obj = PasswordResetToken.objects.get(token_hash=token_str)
+            token_obj = PasswordResetToken.objects.get(token_hash=token_hash)
         except PasswordResetToken.DoesNotExist:
             raise ValidationError({'token': "Invalid or expired recovery token."})
 
@@ -226,8 +360,10 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         user = token_obj.user
         user.set_password(self.validated_data['new_password'])
         user.must_change_password = False
+        user.password_changed_at = timezone.now()
         user.reset_failed_logins()
-        user.save()
+        user.save(update_fields=['password', 'must_change_password', 'password_changed_at', 'failed_login_attempts', 'lockout_until', 'updated_at'])
+        DeviceSession.objects.filter(user=user).update(is_revoked=True)
 
         token_obj.is_used = True
         token_obj.save(update_fields=['is_used'])
@@ -238,8 +374,6 @@ class UserProvisionSerializer(serializers.ModelSerializer):
     department = serializers.CharField(required=False, default='General')
     department_id = serializers.IntegerField(required=False, allow_null=True)
     program_id = serializers.IntegerField(required=False, allow_null=True)
-    initial_password = serializers.CharField(required=False, write_only=True, allow_blank=True)
-
     class Meta:
         model = User
         fields = [
@@ -252,7 +386,6 @@ class UserProvisionSerializer(serializers.ModelSerializer):
             'department',
             'department_id',
             'program_id',
-            'initial_password',
         ]
 
     def validate(self, attrs):
@@ -267,6 +400,8 @@ class UserProvisionSerializer(serializers.ModelSerializer):
                 raise ValidationError({'department_id': 'Department Head accounts require a department.'})
         if role not in ('STUDENT', 'LECTURER', 'DEPARTMENT_HEAD', 'ADMIN'):
             raise ValidationError({'role': 'Invalid account role.'})
+        if attrs.get('program_id') is not None and role != 'STUDENT':
+            raise ValidationError({'program_id': 'Only students can be assigned to programs.'})
         return attrs
 
     def validate_university_id(self, value):
@@ -279,9 +414,7 @@ class UserProvisionSerializer(serializers.ModelSerializer):
         department = validated_data.pop('department', 'General')
         department_id = validated_data.pop('department_id', None)
         program_id = validated_data.pop('program_id', None)
-        raw_password = validated_data.pop('initial_password', None)
-        if not raw_password:
-            raw_password = f"DBUtemp@{secrets.token_hex(4)}!"
+        raw_password = generate_temporary_password()
 
         from django.db import transaction
         from apps.academics.models import Department, Program
@@ -292,13 +425,19 @@ class UserProvisionSerializer(serializers.ModelSerializer):
             raise ValidationError({'department_id': 'Invalid department.'})
         if program_id is not None and program_record is None:
             raise ValidationError({'program_id': 'Invalid program.'})
+        if program_record and department_record is None:
+            raise ValidationError({'department_id': 'A department is required for the selected program.'})
         if program_record and department_record and program_record.department_id != department_record.id:
             raise ValidationError({'program_id': 'Program does not belong to the selected department.'})
 
         with transaction.atomic():
             user = User(
                 university_id=validated_data['university_id'],
-                username=validated_data['university_id'],
+                username=generate_unique_username(
+                    validated_data.get('first_name', ''),
+                    validated_data.get('last_name', ''),
+                    validated_data['university_id'],
+                ),
                 email=validated_data.get('email', ''),
                 first_name=validated_data.get('first_name', ''),
                 last_name=validated_data.get('last_name', ''),

@@ -247,6 +247,17 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 R.id.tabMgmtCourses, R.id.tabMgmtSemesters, R.id.tabMgmtClassrooms,
                 R.id.tabMgmtSchedules, R.id.tabMgmtEnrollments, R.id.tabMgmtAssignments
         );
+
+        configureManagementCard(findViewById(R.id.dashMgmtFaceEnrollments), R.drawable.ic_person,
+                R.color.tint_emerald_fg, R.color.tint_emerald_bg,
+                "Face Enrollment Verification",
+                "Review and approve or reject submitted student face enrollments",
+                () -> startActivity(new Intent(this, FaceEnrollmentReviewActivity.class)));
+        configureManagementCard(findViewById(R.id.tabMgmtFaceEnrollments), R.drawable.ic_person,
+                R.color.tint_emerald_fg, R.color.tint_emerald_bg,
+                "Face Enrollment Verification",
+                "Review and approve or reject submitted student face enrollments",
+                () -> startActivity(new Intent(this, FaceEnrollmentReviewActivity.class)));
     }
 
     private void bindManagementGroup(
@@ -261,7 +272,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         configureManagementCard(findViewById(deptId), R.drawable.ic_department,
                 R.color.tint_emerald_fg, R.color.tint_emerald_bg,
                 "Department Management", "Create and organize university departments",
-                () -> openAcademicModule("Department"));
+                () -> startActivity(new Intent(this, DepartmentManagementActivity.class)));
 
         configureManagementCard(findViewById(progId), R.drawable.ic_program,
                 R.color.tint_amber_fg, R.color.tint_amber_bg,

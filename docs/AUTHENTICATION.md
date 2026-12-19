@@ -42,6 +42,17 @@ The Attendance Management System provides secure, role-based identity management
 
 ## 5. API Endpoints
 
+Login accepts the generated `username` or, for backward compatibility, `university_id`.
+Administrators never supply a client username during provisioning; the backend generates
+a normalized unique username and cryptographically secure temporary password.
+
+Temporary passwords contain at least 16 characters and all required character classes.
+They are returned once in the account-creation response and are never stored or logged.
+
+When `must_change_password` is true, JWT access is restricted to profile, logout, refresh,
+and the first-login password-change endpoint. Normal application resources reject the
+temporary session with HTTP 401.
+
 ### 5.1 POST `/api/v1/auth/login/`
 Authenticates a user via `university_id` and `password`.
 - **Request Body**:
@@ -99,6 +110,17 @@ Changes password for an authenticated user.
     "confirm_password": "NewStrongPassword456!"
   }
   ```
+
+### 5.4.1 POST `/api/v1/auth/first-login/change-password/`
+Changes a mandatory temporary password and returns a normal access/refresh session.
+
+### 5.5 POST `/api/v1/auth/provision/bulk/`
+Imports an UTF-8 CSV of student or lecturer accounts. The CSV requires
+`university_id`, `first_name`, `last_name`, and `role`; individual failures are reported
+without rolling back successful rows.
+
+### 5.6 GET/DELETE `/api/v1/auth/sessions/` and `/api/v1/auth/sessions/{session_id}/`
+Lists or revokes the authenticated user's device sessions.
 
 ### 5.5 POST `/api/v1/auth/password-reset/request/`
 Requests a secure recovery token for an account.

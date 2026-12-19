@@ -1,10 +1,21 @@
 ﻿from rest_framework import serializers
 from .models import (
     Department, Program, Semester, Course, Classroom,
-    ClassSchedule, Enrollment, LecturerAssignment
+    ClassSchedule, Enrollment, LecturerAssignment,
+    AcademicCalendarEvent
 )
 from apps.accounts.models import LecturerProfile, StudentProfile
 from apps.accounts.serializers import LecturerProfileSerializer, StudentProfileSerializer
+
+
+class AcademicCalendarEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AcademicCalendarEvent
+        fields = [
+            'id', 'title', 'description', 'category', 'start_date', 'end_date',
+            'is_all_day', 'start_time', 'end_time', 'status', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 # ─────────────── Department ───────────────

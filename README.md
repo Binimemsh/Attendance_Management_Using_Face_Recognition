@@ -99,3 +99,14 @@ The administrator backend and Android dashboard are implemented using the existi
 - Android academic management includes create/edit JSON forms for departments, programs, semesters, courses, classrooms, schedules, enrollments and lecturer assignments, with confirmed destructive deletion.
 - Department Head accounts are supported by the backend provisioning and profile architecture; Department Head dashboard functionality is intentionally not included in Phase 2.
 - Backend API and database documentation is maintained in `docs/API_CONTRACT.md` and `docs/DATABASE_SCHEMA.md`.
+
+## Phase 5 Status
+The initial complete Student module backend and Android dashboard integration are implemented:
+
+- Student-scoped dashboard, profile, enrolled courses, timetable, attendance, planner, calendar,
+  assignment, examination and notification APIs are available.
+- Official academic fields and attendance records remain read-only to students.
+- Attendance disputes create auditable requests without mutating attendance.
+- Personal planner tasks and notifications are isolated by `StudentProfile`.
+- The Android student dashboard loads real profile, attendance and schedule data through JWT-authenticated Retrofit calls.
+- Android unit tests and the debug APK build pass; manual emulator and physical-device testing remain to be performed.

@@ -206,8 +206,10 @@ public class MainActivity extends AppCompatActivity {
                             user
                     );
 
-                    // If device supports biometrics and not yet offered, ask user once
-                    if (BiometricHelper.isBiometricAvailable(MainActivity.this) && !tokenManager.isBiometricEnabled()) {
+                    // Never offer or enable quick unlock before mandatory password change is complete.
+                    if (!user.isMustChangePassword()
+                            && BiometricHelper.isBiometricAvailable(MainActivity.this)
+                            && !tokenManager.isBiometricEnabled()) {
                         offerBiometricEnrollment(user);
                     } else if (user != null && user.isMustChangePassword()) {
                         showMandatoryChangePasswordDialog(user, loginBody.getAccessToken());
@@ -303,16 +305,22 @@ public class MainActivity extends AppCompatActivity {
 
             ApiService apiService = RetrofitClient.getApiService(this);
             AuthModels.ChangePasswordRequest req = new AuthModels.ChangePasswordRequest(oldPass, newPass, confirmPass);
-            apiService.changePassword("Bearer " + token, req).enqueue(new Callback<AuthModels.ApiResponse>() {
+            apiService.changeFirstLoginPassword("Bearer " + token, req).enqueue(new Callback<AuthModels.LoginResponse>() {
                 @Override
-                public void onResponse(Call<AuthModels.ApiResponse> call, Response<AuthModels.ApiResponse> response) {
+                public void onResponse(Call<AuthModels.LoginResponse> call, Response<AuthModels.LoginResponse> response) {
                     pbLoading.setVisibility(View.GONE);
                     btnSubmit.setEnabled(true);
-                    if (response.isSuccessful()) {
-                        tokenManager.setMustChangePassword(false);
+                    if (response.isSuccessful() && response.body() != null) {
+                        AuthModels.LoginResponse session = response.body();
+                        User updatedUser = session.getUser();
+                        tokenManager.saveSession(
+                                session.getAccessToken(),
+                                session.getRefreshToken(),
+                                updatedUser
+                        );
                         Toast.makeText(MainActivity.this, "Password updated successfully.", Toast.LENGTH_SHORT).show();
                         dialog.dismiss();
-                        navigateToDashboard(user.getRole());
+                        navigateToDashboard(updatedUser != null ? updatedUser.getRole() : user.getRole());
                     } else {
                         tvError.setVisibility(View.VISIBLE);
                         tvError.setText("Failed to change password. Please verify current password.");
@@ -320,7 +328,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void onFailure(Call<AuthModels.ApiResponse> call, Throwable t) {
+                public void onFailure(Call<AuthModels.LoginResponse> call, Throwable t) {
                     pbLoading.setVisibility(View.GONE);
                     btnSubmit.setEnabled(true);
                     tvError.setVisibility(View.VISIBLE);
@@ -450,6 +458,9 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case "LECTURER":
                 intent = new Intent(this, LecturerDashboardActivity.class);
+                break;
+            case "DEPARTMENT_HEAD":
+                intent = new Intent(this, DepartmentHeadDashboardActivity.class);
                 break;
             case "STUDENT":
                 intent = new Intent(this, StudentDashboardActivity.class);

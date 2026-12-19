@@ -5,8 +5,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Button;
-import android.widget.EditText;
+import com.google.android.material.button.MaterialButton;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.ArrayAdapter;
@@ -48,15 +47,29 @@ public class AcademicManagementActivity extends AppCompatActivity {
                 : "Academic Management";
         ((TextView) findViewById(R.id.tvAdminListTitle)).setText(title);
         ((EditText) findViewById(R.id.etAdminSearch)).setHint("Filter courses");
-        LinearLayout root = (LinearLayout) findViewById(R.id.tvAdminList).getParent().getParent();
+        LinearLayout root = findViewById(R.id.adminListRoot);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button create = new Button(this); create.setText("Create/Edit");
-        Button archive = new Button(this); archive.setText("Archive/Delete");
+        MaterialButton create = new MaterialButton(this);
+        create.setText("Create or edit");
+        MaterialButton archive = new MaterialButton(this);
+        archive.setText("Archive or delete");
+        archive.setTextColor(getColor(R.color.ink_primary));
+        archive.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                getColor(R.color.surface_card)));
+        archive.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                getColor(R.color.border_subtle)));
+        archive.setStrokeWidth(Math.round(getResources().getDisplayMetrics().density));
+        actions.setPadding(0, 8, 0, 8);
         create.setOnClickListener(v -> showRecordDialog(false));
         archive.setOnClickListener(v -> showArchiveDialog());
-        actions.addView(create); actions.addView(archive);
-        root.addView(actions, 2);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        actionParams.setMargins(0, 0, 8, 0);
+        actions.addView(create, actionParams);
+        actions.addView(archive, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(actions, 3);
         findViewById(R.id.btnAdminSearch).setOnClickListener(v ->
                 load(((EditText) findViewById(R.id.etAdminSearch)).getText().toString().trim()));
         load("");

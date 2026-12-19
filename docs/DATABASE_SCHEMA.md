@@ -125,3 +125,16 @@ erDiagram
   - `status`: ['PRESENT', 'ABSENT', 'EXCUSED', 'LATE']
   - `verification_method`: ['FACE_RECOGNITION', 'MANUAL_LECTURER', 'DISPUTE_RESOLUTION']
   - Unique Constraint: `(session_id, student_id)`
+
+### 2.4 Phase 5 Student Models
+- **`attendance_attendancerecord`**: links a `StudentProfile` to an
+  `AttendanceSession` and `Course`, with status `PRESENT|ABSENT|LATE|EXCUSED`,
+  recording method, confirmation flag and unique `(student_id, session_id)`.
+- **`attendance_attendancedispute`**: links an attendance record and student to a
+  reason, explanation, pending/review/approved/rejected status and optional reviewer/audit fields.
+- **`academics_personalplannertask`**: student-owned title, description, category,
+  due date/time, priority, completion status and reminder settings.
+- **`academics_assignment`**: course/semester assignment metadata and deadline.
+- **`academics_examination`**: course/semester quiz, midterm, final or practical schedule.
+- **`accounts_studentnotification`**: student-owned notification title, description,
+  category, read status and optional navigation/entity metadata.

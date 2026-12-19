@@ -24,6 +24,15 @@ public class User {
     @SerializedName("role")
     private String role;
 
+    @SerializedName("department_name")
+    private String departmentName;
+
+    @SerializedName("program_name")
+    private String programName;
+
+    @SerializedName("created_at")
+    private String createdAt;
+
     @SerializedName("phone_number")
     private String phoneNumber;
 
@@ -38,6 +47,9 @@ public class User {
 
     @SerializedName("lecturer_profile")
     private LecturerProfileData lecturerProfile;
+
+    @SerializedName("department_head_profile")
+    private DepartmentHeadProfileData departmentHeadProfile;
 
     @SerializedName("admin_profile")
     private AdminProfileData adminProfile;
@@ -55,6 +67,23 @@ public class User {
         return getUniversityId();
     }
     public String getRole() { return role; }
+    public String getDepartmentName() {
+        if (departmentName != null) return departmentName;
+        if (studentProfile != null) return studentProfile.getDepartment();
+        if (lecturerProfile != null) return lecturerProfile.getDepartment();
+        if (departmentHeadProfile != null) return departmentHeadProfile.getDepartmentName();
+        return adminProfile == null ? null : adminProfile.getDepartment();
+    }
+    public String getProgramName() { return programName; }
+    public String getCreatedAt() { return createdAt; }
+    public Integer getDepartmentId() {
+        if (studentProfile != null) return studentProfile.getDepartmentRecordId();
+        if (lecturerProfile != null) return lecturerProfile.getDepartmentRecordId();
+        return departmentHeadProfile == null ? null : departmentHeadProfile.getDepartmentId();
+    }
+    public Integer getProgramId() {
+        return studentProfile == null ? null : studentProfile.getProgramId();
+    }
     public String getPhoneNumber() { return phoneNumber; }
     public boolean isActive() { return isActive; }
     public boolean isMustChangePassword() { return mustChangePassword; }
@@ -67,6 +96,14 @@ public class User {
         private String studentId;
         @SerializedName("department")
         private String department;
+        @SerializedName("department_record")
+        private Integer departmentRecordId;
+        @SerializedName("program")
+        private Integer programId;
+        @SerializedName("department_name")
+        private String departmentName;
+        @SerializedName("program_name")
+        private String programName;
         @SerializedName("admission_year")
         private int admissionYear;
         @SerializedName("status")
@@ -74,6 +111,10 @@ public class User {
 
         public String getStudentId() { return studentId; }
         public String getDepartment() { return department; }
+        public Integer getDepartmentRecordId() { return departmentRecordId; }
+        public Integer getProgramId() { return programId; }
+        public String getDepartmentName() { return departmentName; }
+        public String getProgramName() { return programName; }
         public int getAdmissionYear() { return admissionYear; }
         public String getStatus() { return status; }
     }
@@ -83,12 +124,28 @@ public class User {
         private String staffId;
         @SerializedName("department")
         private String department;
+        @SerializedName("department_record")
+        private Integer departmentRecordId;
+        @SerializedName("department_name")
+        private String departmentName;
         @SerializedName("designation")
         private String designation;
 
         public String getStaffId() { return staffId; }
         public String getDepartment() { return department; }
+        public Integer getDepartmentRecordId() { return departmentRecordId; }
+        public String getDepartmentName() { return departmentName; }
         public String getDesignation() { return designation; }
+    }
+
+    public static class DepartmentHeadProfileData {
+        @SerializedName("department")
+        private Integer departmentId;
+        @SerializedName("department_name")
+        private String departmentName;
+
+        public Integer getDepartmentId() { return departmentId; }
+        public String getDepartmentName() { return departmentName; }
     }
 
     public static class AdminProfileData {

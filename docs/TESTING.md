@@ -26,6 +26,7 @@
 
 ### Actual Results
 - Backend: `83 passed` on the Django pytest suite covering accounts, academics and audit tests.
+- Phase 5: `88 passed` after adding student dashboard/profile/planner/course/notification isolation tests.
 - Django: `manage.py check` passed; `makemigrations --check --dry-run` reported no changes.
 - Android: `./gradlew test --no-daemon` completed successfully for debug and release unit test variants.
 
