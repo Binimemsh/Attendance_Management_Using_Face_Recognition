@@ -425,3 +425,379 @@ def test_department_head_student_pagination_and_filter(role_users, academic_data
     assert response.status_code == 200
     assert 'count' in response.data
     assert 'results' in response.data
+
+
+def test_department_head_options_include_search_labels_without_cross_department_profiles(
+    role_users, academic_data
+):
+    head, _, lecturer, _, _, _ = role_users
+    cs, math, _, _, _, _ = academic_data
+    foreign_lecturer = LecturerProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBULECMISMATCH1',
+            username='lecturer.math.mismatch',
+            password='LecturerPass1234!',
+            role='LECTURER',
+        ),
+        staff_id='DBULECMISMATCH1',
+        department='Computer Science',
+        department_record=math,
+    )
+    foreign_student = StudentProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBUSTUDMISMATCH1',
+            username='student.math.mismatch',
+            password='StudentPass1234!',
+            role='STUDENT',
+        ),
+        student_id='DBUSTUDMISMATCH1',
+        department='Computer Science',
+        department_record=math,
+    )
+    legacy_student = StudentProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBUSTUDLEGACY1',
+            username='student.cs.legacy',
+            password='StudentPass1234!',
+            role='STUDENT',
+        ),
+        student_id='DBUSTUDLEGACY1',
+        department='Computer Science',
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+
+    response = client.get('/api/v1/department-head/options/')
+
+    assert response.status_code == 200
+    assert any(item['id'] == lecturer.id and item['university_id'] == lecturer.staff_id
+               for item in response.data['lecturers'])
+    assert all(item['id'] != foreign_lecturer.id for item in response.data['lecturers'])
+    assert any(item['id'] == legacy_student.id for item in response.data['students'])
+    assert all(item['id'] != foreign_student.id for item in response.data['students'])
+
+
+def test_department_head_assignment_rejects_conflicting_legacy_department(
+    role_users, academic_data
+):
+    head, _, _, _, _, _ = role_users
+    cs, math, _, semester, course, _ = academic_data
+    foreign_lecturer = LecturerProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBULECMISMATCH2',
+            username='lecturer.math.conflict',
+            password='LecturerPass1234!',
+            role='LECTURER',
+        ),
+        staff_id='DBULECMISMATCH2',
+        department=cs.name,
+        department_record=math,
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+
+    response = client.post('/api/v1/department-head/assignments/', {
+        'lecturer': foreign_lecturer.id,
+        'course': course.id,
+        'semester': semester.id,
+    }, format='json')
+
+    assert response.status_code == 400
+    assert not LecturerAssignment.objects.filter(
+        lecturer=foreign_lecturer, course=course, semester=semester
+    ).exists()
+
+
+def test_department_head_assignment_list_and_removal_hide_foreign_lecturer(
+    role_users, academic_data
+):
+    head, _, _, _, _, _ = role_users
+    cs, math, _, semester, course, _ = academic_data
+    foreign_lecturer = LecturerProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBULECMISMATCH3',
+            username='lecturer.math.assignment',
+            password='LecturerPass1234!',
+            role='LECTURER',
+        ),
+        staff_id='DBULECMISMATCH3',
+        department=math.name,
+        department_record=math,
+    )
+    foreign_assignment = LecturerAssignment.objects.create(
+        lecturer=foreign_lecturer,
+        course=course,
+        semester=semester,
+        academic_year=semester.academic_year,
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+
+    response = client.get('/api/v1/department-head/assignments/')
+    removal = client.delete(
+        f'/api/v1/department-head/assignments/{foreign_assignment.id}/'
+    )
+
+    assert response.status_code == 200
+    assert all(
+        item['lecturer_id'] != foreign_lecturer.id
+        for item in response.data['results']
+    )
+    assert removal.status_code == 404
+    assert LecturerAssignment.objects.filter(pk=foreign_assignment.id).exists()
+
+
+def test_department_head_assignment_endpoint_remains_role_protected(
+    role_users, academic_data
+):
+    head, lecturer_user, _, _, _, _ = role_users
+    _, _, _, semester, course, _ = academic_data
+    client = APIClient()
+    payload = {
+        'lecturer': 1,
+        'course': course.id,
+        'semester': semester.id,
+    }
+    assert client.get('/api/v1/department-head/assignments/').status_code == 401
+    client.force_authenticate(lecturer_user)
+    assert client.post(
+        '/api/v1/department-head/assignments/', payload, format='json'
+    ).status_code == 403
+    client.force_authenticate(head)
+    assert client.delete('/api/v1/department-head/enrollments/').status_code == 405
+
+
+def test_department_head_can_assign_lecturer_and_duplicate_is_rejected(
+    role_users, academic_data
+):
+    head, _, lecturer, _, _, _ = role_users
+    _, _, _, semester, course, _ = academic_data
+    new_course = Course.objects.create(
+        code='CS203',
+        title='Algorithms',
+        department=course.department,
+        program=course.program,
+    )
+    wrong_year_course = Course.objects.create(
+        code='CS205',
+        title='Year validation',
+        department=course.department,
+        program=course.program,
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+    payload = {
+        'lecturer': lecturer.id,
+        'course': new_course.id,
+        'semester': semester.id,
+        'academic_year': semester.academic_year,
+    }
+
+    created = client.post(
+        '/api/v1/department-head/assignments/', payload, format='json'
+    )
+    duplicate = client.post(
+        '/api/v1/department-head/assignments/', payload, format='json'
+    )
+    wrong_year = client.post(
+        '/api/v1/department-head/assignments/',
+        {**payload, 'course': wrong_year_course.id, 'academic_year': '2024/2025'},
+        format='json',
+    )
+    listed = client.get(
+        '/api/v1/department-head/assignments/?search=Algorithms'
+    )
+    malformed_id = client.post(
+        '/api/v1/department-head/assignments/',
+        {**payload, 'lecturer': 'DBU1234'},
+        format='json',
+    )
+    malformed_filter = client.get(
+        '/api/v1/department-head/assignments/?course=CS101'
+    )
+
+    assert created.status_code == 201
+    assert duplicate.status_code == 400
+    assert wrong_year.status_code == 400
+    assert malformed_id.status_code == 400
+    assert malformed_filter.status_code == 400
+    assert listed.status_code == 200
+    assert listed.data['count'] == 1
+    assert listed.data['results'][0]['course_title'] == 'Algorithms'
+    assert listed.data['results'][0]['lecturer_university_id'] == lecturer.staff_id
+
+
+def test_department_head_enrollment_create_duplicate_and_search(
+    role_users, academic_data
+):
+    head, _, _, _, _, _ = role_users
+    cs, _, program, semester, course, _ = academic_data
+    student_user = User.objects.create_user(
+        university_id='DBUSTUDENROLL1',
+        username='student.enrollment',
+        password='StudentPass1234!',
+        role='STUDENT',
+    )
+    student = StudentProfile.objects.create(
+        user=student_user,
+        student_id=student_user.university_id,
+        department=cs.name,
+        department_record=cs,
+        program=program,
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+    payload = {
+        'student': student.id,
+        'course': course.id,
+        'semester': semester.id,
+    }
+
+    created = client.post(
+        '/api/v1/department-head/enrollments/', payload, format='json'
+    )
+    duplicate = client.post(
+        '/api/v1/department-head/enrollments/', payload, format='json'
+    )
+    listed = client.get(
+        '/api/v1/department-head/enrollments/?search=DBUSTUDENROLL1'
+    )
+    malformed_id = client.post(
+        '/api/v1/department-head/enrollments/',
+        {**payload, 'student': 'DBUSTUDENROLL1'},
+        format='json',
+    )
+    malformed_filter = client.get(
+        '/api/v1/department-head/enrollments/?student=DBUSTUDENROLL1'
+    )
+
+    assert created.status_code == 201
+    assert duplicate.status_code == 400
+    assert malformed_id.status_code == 400
+    assert malformed_filter.status_code == 400
+    assert listed.status_code == 200
+    assert listed.data['count'] == 1
+    assert listed.data['results'][0]['student_university_id'] == 'DBUSTUDENROLL1'
+    assert listed.data['results'][0]['course_code'] == course.code
+    assert listed.data['results'][0]['academic_year'] == semester.academic_year
+
+
+def test_department_head_enrollment_rejects_foreign_and_ineligible_records(
+    role_users, academic_data
+):
+    head, _, _, _, student, _ = role_users
+    cs, math, program, semester, course, other_course = academic_data
+    student.program = program
+    student.save(update_fields=['program'])
+    foreign_student_user = User.objects.create_user(
+        university_id='DBUSTUDFOREIGN1',
+        username='student.foreign.enrollment',
+        password='StudentPass1234!',
+        role='STUDENT',
+    )
+    foreign_student = StudentProfile.objects.create(
+        user=foreign_student_user,
+        student_id=foreign_student_user.university_id,
+        department=math.name,
+        department_record=math,
+    )
+    suspended_student = StudentProfile.objects.create(
+        user=User.objects.create_user(
+            university_id='DBUSTUDSUSPEND1',
+            username='student.suspended.enrollment',
+            password='StudentPass1234!',
+            role='STUDENT',
+        ),
+        student_id='DBUSTUDSUSPEND1',
+        department=cs.name,
+        department_record=cs,
+        status='SUSPENDED',
+    )
+    wrong_year_course = Course.objects.create(
+        code='CS204',
+        title='Year validation',
+        department=cs,
+    )
+    alternative_program = Program.objects.create(
+        name='BSc Applied Computing',
+        code='BSAC',
+        department=cs,
+    )
+    alternative_course = Course.objects.create(
+        code='CS206',
+        title='Alternative program course',
+        department=cs,
+        program=alternative_program,
+    )
+    completed_semester = Semester.objects.create(
+        name='Completed semester',
+        academic_year='2024/2025',
+        start_date=datetime.date(2024, 9, 1),
+        end_date=datetime.date(2025, 1, 31),
+        status='COMPLETED',
+    )
+    client = APIClient()
+    client.force_authenticate(head)
+
+    foreign_student_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {'student': foreign_student.id, 'course': course.id, 'semester': semester.id},
+        format='json',
+    )
+    foreign_course_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {'student': student.id, 'course': other_course.id, 'semester': semester.id},
+        format='json',
+    )
+    suspended_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {'student': suspended_student.id, 'course': course.id, 'semester': semester.id},
+        format='json',
+    )
+    wrong_year_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {
+            'student': student.id,
+            'course': wrong_year_course.id,
+            'semester': semester.id,
+            'academic_year': '2024/2025',
+        },
+        format='json',
+    )
+    completed_semester_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {
+            'student': student.id,
+            'course': wrong_year_course.id,
+            'semester': completed_semester.id,
+        },
+        format='json',
+    )
+    wrong_program_response = client.post(
+        '/api/v1/department-head/enrollments/',
+        {
+            'student': student.id,
+            'course': alternative_course.id,
+            'semester': semester.id,
+        },
+        format='json',
+    )
+
+    assert foreign_student_response.status_code == 400
+    assert foreign_course_response.status_code == 400
+    assert suspended_response.status_code == 400
+    assert wrong_year_response.status_code == 400
+    assert completed_semester_response.status_code == 400
+    assert wrong_program_response.status_code == 400
+
+
+def test_department_head_enrollment_endpoint_requires_department_head(
+    role_users, academic_data
+):
+    head, lecturer_user, _, student_user, _, _ = role_users
+    client = APIClient()
+    assert client.get('/api/v1/department-head/enrollments/').status_code == 401
+    client.force_authenticate(lecturer_user)
+    assert client.get('/api/v1/department-head/enrollments/').status_code == 403
+    client.force_authenticate(student_user)
+    assert client.post('/api/v1/department-head/enrollments/', {}, format='json').status_code == 403

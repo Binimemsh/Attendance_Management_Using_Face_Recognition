@@ -18,11 +18,11 @@
         <!-- University Header Branding -->
         <ImageView
             android:id="@+id/ivLogo"
-            android:layout_width="72dp"
-            android:layout_height="72dp"
-            android:layout_marginTop="24dp"
-            android:src="@drawable/ic_school"
-            android:contentDescription="University Logo" />
+            android:layout_width="128dp"
+            android:layout_height="128dp"
+            android:layout_marginTop="16dp"
+            android:src="@drawable/dbu_attendance_logo"
+            android:contentDescription="@string/app_logo_description" />
 
         <TextView
             android:id="@+id/tvUniversityName"

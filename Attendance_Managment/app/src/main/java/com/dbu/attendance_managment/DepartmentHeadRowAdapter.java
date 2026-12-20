@@ -53,7 +53,8 @@ public class DepartmentHeadRowAdapter extends RecyclerView.Adapter<DepartmentHea
                     + " | " + (percentage == null ? "N/A" : percentage + "%");
             icon = R.drawable.ic_fingerprint;
         } else {
-            title = first(row, "name", "title", "course_title", "description", "action");
+            title = first(row, "name", "student_name", "lecturer_name",
+                    "title", "course_title", "description", "action");
             if (title == null) title = "Department record";
             subtitle = metadata(row);
             if (row.containsKey("university_id") || row.containsKey("student_id")) {
@@ -91,7 +92,9 @@ public class DepartmentHeadRowAdapter extends RecyclerView.Adapter<DepartmentHea
 
     private String metadata(Map<String, Object> row) {
         StringBuilder text = new StringBuilder();
-        for (String key : new String[]{"university_id", "employee_id", "code", "course_code",
+        for (String key : new String[]{"university_id", "student_university_id",
+                "student_code", "employee_id", "code", "course_code", "course_title",
+                "lecturer_university_id", "lecturer_name", "semester_label", "semester",
                 "status", "department", "program", "degree_level", "academic_year",
                 "due_date", "deadline", "timestamp"}) {
             Object value = row.get(key);

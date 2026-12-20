@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Attendance_Managment</string>
+    <string name="app_name">DBU Attendance Management</string>
+    <string name="app_logo_description">Debre Berhan University attendance management logo</string>
     <string name="failed_to_load_courses">Failed to load courses.</string>
     <string name="network_error">Network Error: %s</string>
 

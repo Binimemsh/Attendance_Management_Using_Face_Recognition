@@ -21,7 +21,7 @@ from .role_views import (
     DepartmentHeadProgramDetailView, DepartmentHeadCourseDetailView,
     DepartmentHeadScheduleDetailView, DepartmentHeadAssignmentView,
     DepartmentHeadAssignmentDetailView, DepartmentHeadAttendanceDetailView,
-    DepartmentHeadActivityView, DepartmentHeadAttendanceSessionsView,
+    DepartmentHeadEnrollmentView, DepartmentHeadActivityView, DepartmentHeadAttendanceSessionsView,
     DepartmentHeadOptionsView,
 )
 
@@ -52,6 +52,7 @@ urlpatterns = [
     path('department-head/schedules/<int:pk>/', DepartmentHeadScheduleDetailView.as_view()),
     path('department-head/assignments/', DepartmentHeadAssignmentView.as_view()),
     path('department-head/assignments/<int:pk>/', DepartmentHeadAssignmentDetailView.as_view()),
+    path('department-head/enrollments/', DepartmentHeadEnrollmentView.as_view()),
     path('department-head/attendance/', DepartmentHeadAttendanceView.as_view()),
     path('department-head/attendance/sessions/', DepartmentHeadAttendanceSessionsView.as_view()),
     path('department-head/attendance/sessions/<int:session_id>/', DepartmentHeadAttendanceDetailView.as_view()),

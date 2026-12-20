@@ -259,13 +259,24 @@ public interface ApiService {
     @GET("api/v1/department-head/assignments/")
     Call<Map<String, Object>> getDepartmentHeadAssignments(@Header("Authorization") String token,
                                                             @Query("page") int page,
-                                                            @Query("page_size") int pageSize);
+                                                            @Query("page_size") int pageSize,
+                                                            @Query("search") String search);
 
     @POST("api/v1/department-head/assignments/")
     Call<Map<String, Object>> createDepartmentHeadAssignment(@Header("Authorization") String token, @Body Map<String, Object> body);
 
     @DELETE("api/v1/department-head/assignments/{id}/")
     Call<Map<String, Object>> deleteDepartmentHeadAssignment(@Header("Authorization") String token, @Path("id") int id);
+
+    @GET("api/v1/department-head/enrollments/")
+    Call<Map<String,Object>> getDepartmentHeadEnrollments(@Header("Authorization") String token,
+                                                            @Query("page") int page,
+                                                            @Query("page_size") int pageSize,
+                                                            @Query("search") String search);
+
+    @POST("api/v1/department-head/enrollments/")
+    Call<Map<String,Object>> createDepartmentHeadEnrollment(@Header("Authorization") String token,
+                                                             @Body Map<String, Object> body);
 
     @GET("api/v1/department-head/attendance/sessions/{id}/")
     Call<Map<String, Object>> getDepartmentHeadAttendanceSession(@Header("Authorization") String token, @Path("id") int id);

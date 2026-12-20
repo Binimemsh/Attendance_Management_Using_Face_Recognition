@@ -2,7 +2,7 @@ import datetime
 import csv
 from io import StringIO
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.core.paginator import Paginator
 from django.utils import timezone
@@ -29,6 +29,30 @@ def department_for(request):
     if not hasattr(request.user, 'department_head_profile'):
         return None
     return request.user.department_head_profile.department
+
+
+def department_students(department):
+    return StudentProfile.objects.filter(
+        Q(department_record=department)
+        | Q(department_record__isnull=True, department=department.name)
+    )
+
+
+def department_lecturers(department):
+    return LecturerProfile.objects.filter(
+        Q(department_record=department)
+        | Q(department_record__isnull=True, department=department.name)
+    )
+
+
+def parse_positive_id(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        parsed = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
 
 
 def lecturer_for(request):
@@ -58,12 +82,8 @@ class DepartmentHeadDashboardView(APIView):
         if not department:
             return Response({'detail': 'Department profile is missing.'}, status=404)
         today_code = timezone.localdate().strftime('%a').upper()[:3]
-        student_profiles = StudentProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).distinct()
-        lecturer_profiles = LecturerProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).distinct()
+        student_profiles = department_students(department)
+        lecturer_profiles = department_lecturers(department)
         course_ids = Course.objects.filter(department=department).values_list('id', flat=True)
         schedules = ClassSchedule.objects.filter(course_id__in=course_ids)
         records = AttendanceRecord.objects.filter(course_id__in=course_ids)
@@ -150,9 +170,14 @@ class DepartmentHeadOptionsView(APIView):
 
     def get(self, request):
         department = department_for(request)
-        lecturers = LecturerProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).select_related('user').distinct().order_by('user__last_name')
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
+        lecturers = department_lecturers(department).select_related('user').order_by(
+            'user__last_name', 'user__first_name'
+        )
+        students = department_students(department).select_related(
+            'user', 'department_record', 'program'
+        ).order_by('user__last_name', 'user__first_name')
         return Response({
             'programs': [{
                 'id': item.id, 'name': item.name, 'code': item.code,
@@ -160,14 +185,38 @@ class DepartmentHeadOptionsView(APIView):
             'courses': [{
                 'id': item.id, 'code': item.code, 'title': item.title,
                 'program_id': item.program_id,
-            } for item in Course.objects.filter(department=department).order_by('code')],
+                'program': item.program.name if item.program_id else None,
+                'status': item.status,
+            } for item in Course.objects.filter(department=department).select_related(
+                'program'
+            ).order_by('code')],
             'lecturers': [{
                 'id': item.id,
                 'name': item.user.get_full_name() or item.user.university_id,
+                'university_id': item.user.university_id,
+                'staff_id': item.staff_id,
+                'account_active': item.user.is_active,
             } for item in lecturers],
+            'students': [{
+                'id': item.id,
+                'name': item.user.get_full_name() or item.user.university_id,
+                'university_id': item.user.university_id,
+                'student_id': item.student_id,
+                'program_id': item.program_id,
+                'program': item.program.name if item.program_id else None,
+                'department': (
+                    item.department_record.name if item.department_record_id
+                    else item.department
+                ),
+                'status': item.status,
+                'account_active': item.user.is_active,
+            } for item in students],
             'semesters': [{
                 'id': item.id, 'name': item.name, 'academic_year': item.academic_year,
-            } for item in Semester.objects.order_by('-academic_year', 'name')],
+                'status': item.status, 'is_current': item.is_current,
+            } for item in Semester.objects.order_by(
+                '-is_current', '-academic_year', 'name'
+            )],
             'classrooms': [{
                 'id': item.id, 'name': item.name, 'building': item.building,
             } for item in Classroom.objects.filter(is_available=True).order_by('building', 'name')],
@@ -223,9 +272,9 @@ class DepartmentHeadStudentView(APIView):
 
     def get(self, request):
         department = department_for(request)
-        qs = StudentProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).select_related('user', 'department_record', 'program').distinct()
+        qs = department_students(department).select_related(
+            'user', 'department_record', 'program'
+        )
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(
@@ -300,13 +349,9 @@ class DepartmentHeadStudentDetailView(APIView):
 
     def get_profile(self, request, pk):
         department = department_for(request)
-        return StudentProfile.objects.select_related(
+        return department_students(department).select_related(
             'user', 'department_record', 'program'
-        ).filter(
-            pk=pk
-        ).filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).distinct().first()
+        ).filter(pk=pk).first()
 
     def get(self, request, pk):
         profile = self.get_profile(request, pk)
@@ -396,9 +441,9 @@ class DepartmentHeadLecturerView(APIView):
 
     def get(self, request):
         department = department_for(request)
-        qs = LecturerProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).select_related('user', 'department_record').distinct()
+        qs = department_lecturers(department).select_related(
+            'user', 'department_record'
+        )
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(
@@ -452,11 +497,9 @@ class DepartmentHeadLecturerDetailView(APIView):
 
     def get_profile(self, request, pk):
         department = department_for(request)
-        return LecturerProfile.objects.select_related('user', 'department_record').filter(
-            pk=pk
-        ).filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).distinct().first()
+        return department_lecturers(department).select_related(
+            'user', 'department_record'
+        ).filter(pk=pk).first()
 
     def get(self, request, pk):
         profile = self.get_profile(request, pk)
@@ -737,7 +780,9 @@ class DepartmentHeadScheduleView(APIView):
     def post(self, request):
         department = department_for(request)
         course = Course.objects.filter(pk=request.data.get('course'), department=department).first()
-        lecturer = LecturerProfile.objects.filter(pk=request.data.get('lecturer')).first()
+        lecturer = department_lecturers(department).filter(
+            pk=request.data.get('lecturer')
+        ).first()
         classroom = Classroom.objects.filter(pk=request.data.get('classroom')).first()
         semester = Semester.objects.filter(pk=request.data.get('semester')).first()
         if not course or not lecturer or not classroom or not semester:
@@ -746,10 +791,6 @@ class DepartmentHeadScheduleView(APIView):
             lecturer=lecturer, course=course, semester=semester, status='ASSIGNED'
         ).exists():
             return Response({'lecturer': 'Lecturer is not assigned to this course.'}, status=400)
-        if lecturer.department_record_id not in (department.id, None) or (
-            lecturer.department_record_id is None and lecturer.department != department.name
-        ):
-            return Response({'lecturer': 'Lecturer is outside this department.'}, status=400)
         schedule = ClassSchedule(
             course=course, lecturer=lecturer, classroom=classroom, semester=semester,
             academic_year=str(request.data.get('academic_year', semester.academic_year)),
@@ -785,14 +826,10 @@ class DepartmentHeadScheduleDetailView(APIView):
                 return Response({'course': 'Course is invalid or outside this department.'}, status=400)
             schedule.course = course
         if 'lecturer' in request.data:
-            lecturer = LecturerProfile.objects.filter(pk=request.data['lecturer']).first()
-            if not lecturer or (
-                lecturer.department_record_id not in (None, department.id)
-                or (
-                    lecturer.department_record_id is None
-                    and lecturer.department != department.name
-                )
-            ):
+            lecturer = department_lecturers(department).filter(
+                pk=request.data['lecturer']
+            ).first()
+            if not lecturer:
                 return Response({'lecturer': 'Lecturer is invalid or outside this department.'}, status=400)
             schedule.lecturer = lecturer
         if 'classroom' in request.data:
@@ -841,45 +878,113 @@ class DepartmentHeadAssignmentView(APIView):
 
     def get(self, request):
         department = department_for(request)
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
         qs = LecturerAssignment.objects.select_related(
             'lecturer__user', 'course', 'semester'
-        ).filter(course__department=department)
+        ).filter(
+            course__department=department,
+            lecturer__in=department_lecturers(department),
+            status='ASSIGNED',
+        )
+        lecturer = request.query_params.get('lecturer')
+        course = request.query_params.get('course')
+        semester = request.query_params.get('semester')
+        search = request.query_params.get('search', '').strip()
+        if lecturer:
+            lecturer_id = parse_positive_id(lecturer)
+            if lecturer_id is None:
+                return Response({'lecturer': 'Use a valid lecturer filter.'}, status=400)
+            qs = qs.filter(lecturer_id=lecturer_id)
+        if course:
+            course_id = parse_positive_id(course)
+            if course_id is None:
+                return Response({'course': 'Use a valid course filter.'}, status=400)
+            qs = qs.filter(course_id=course_id)
+        if semester:
+            semester_id = parse_positive_id(semester)
+            if semester_id is None:
+                return Response({'semester': 'Use a valid semester filter.'}, status=400)
+            qs = qs.filter(semester_id=semester_id)
+        if search:
+            qs = qs.filter(
+                Q(lecturer__user__first_name__icontains=search)
+                | Q(lecturer__user__last_name__icontains=search)
+                | Q(lecturer__user__university_id__icontains=search)
+                | Q(lecturer__staff_id__icontains=search)
+                | Q(course__code__icontains=search)
+                | Q(course__title__icontains=search)
+                | Q(semester__name__icontains=search)
+                | Q(semester__academic_year__icontains=search)
+            )
         return Response(paginated(request, qs, lambda a: {
             'id': a.id,
             'lecturer_id': a.lecturer_id,
             'lecturer_name': a.lecturer.user.get_full_name() or a.lecturer.user.university_id,
+            'lecturer_university_id': a.lecturer.user.university_id,
             'course_id': a.course_id,
             'course_code': a.course.code,
+            'course_title': a.course.title,
             'semester': a.semester.name,
+            'semester_label': str(a.semester),
+            'semester_id': a.semester_id,
             'academic_year': a.academic_year,
             'status': a.status,
         }))
 
     def post(self, request):
         department = department_for(request)
-        lecturer = LecturerProfile.objects.filter(pk=request.data.get('lecturer')).first()
-        course = Course.objects.filter(pk=request.data.get('course'), department=department).first()
-        semester = Semester.objects.filter(pk=request.data.get('semester')).first()
-        if not lecturer or not course or not semester:
-            return Response({'detail': 'Lecturer, course and semester are required.'}, status=400)
-        if lecturer.department_record_id not in (None, department.id) and lecturer.department != department.name:
-            return Response({'lecturer': 'Lecturer is outside this department.'}, status=400)
-        existing = LecturerAssignment.objects.filter(
-            lecturer=lecturer, course=course, semester=semester
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
+        lecturer_id = parse_positive_id(request.data.get('lecturer'))
+        course_id = parse_positive_id(request.data.get('course'))
+        semester_id = parse_positive_id(request.data.get('semester'))
+        if lecturer_id is None or course_id is None or semester_id is None:
+            return Response({
+                'detail': 'Select a lecturer, course and semester from the available choices.'
+            }, status=400)
+        lecturer = department_lecturers(department).select_related('user').filter(
+            pk=lecturer_id, user__is_active=True
         ).first()
-        if existing:
-            if existing.status == 'ASSIGNED':
-                return Response({'detail': 'Lecturer is already assigned.'}, status=400)
-            existing.status = 'ASSIGNED'
-            existing.save(update_fields=['status'])
-            assignment = existing
-        else:
-            assignment = LecturerAssignment.objects.create(
-                lecturer=lecturer,
-                course=course,
-                semester=semester,
-                academic_year=str(request.data.get('academic_year', semester.academic_year)),
+        course = Course.objects.filter(
+            pk=course_id, department=department, status='ACTIVE'
+        ).first()
+        semester = Semester.objects.filter(
+            pk=semester_id, status__in=('ACTIVE', 'UPCOMING')
+        ).first()
+        if not lecturer or not course or not semester:
+            return Response({
+                'detail': 'Choose an active department lecturer, course and available semester.'
+            }, status=400)
+        academic_year = str(request.data.get(
+            'academic_year', semester.academic_year
+        )).strip()
+        if academic_year != semester.academic_year:
+            return Response(
+                {'academic_year': 'Academic year must match the selected semester.'},
+                status=400,
             )
+        try:
+            with transaction.atomic():
+                existing = LecturerAssignment.objects.select_for_update().filter(
+                    lecturer=lecturer, course=course, semester=semester
+                ).first()
+                if existing:
+                    if existing.status == 'ASSIGNED':
+                        return Response({'detail': 'Lecturer is already assigned.'}, status=400)
+                    existing.status = 'ASSIGNED'
+                    existing.academic_year = academic_year
+                    existing.save(update_fields=['status', 'academic_year', 'updated_at'])
+                    assignment = existing
+                else:
+                    assignment = LecturerAssignment.objects.create(
+                        lecturer=lecturer,
+                        course=course,
+                        semester=semester,
+                        academic_year=academic_year,
+                    )
+        except IntegrityError:
+            return Response({'detail': 'Lecturer is already assigned.'}, status=400)
         audit_log(request.user, 'LECTURER_ASSIGNED', target=assignment,
                   metadata={'department': department.code, 'course': course.code}, request=request)
         return Response({'detail': 'Lecturer assigned.', 'id': assignment.id}, status=201)
@@ -890,8 +995,12 @@ class DepartmentHeadAssignmentDetailView(APIView):
 
     def delete(self, request, pk):
         department = department_for(request)
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
         assignment = LecturerAssignment.objects.select_related('course', 'lecturer').filter(
-            pk=pk, course__department=department
+            pk=pk,
+            course__department=department,
+            lecturer__in=department_lecturers(department),
         ).first()
         if not assignment:
             return Response({'detail': 'Assignment not found.'}, status=404)
@@ -900,6 +1009,171 @@ class DepartmentHeadAssignmentDetailView(APIView):
         audit_log(request.user, 'LECTURER_ASSIGNMENT_REMOVED', target=assignment,
                   metadata={'department': department.code, 'course': assignment.course.code}, request=request)
         return Response({'detail': 'Lecturer assignment removed.'})
+
+
+class DepartmentHeadEnrollmentView(APIView):
+    permission_classes = [IsAuthenticated, IsDepartmentHeadRole]
+
+    def get(self, request):
+        department = department_for(request)
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
+        qs = Enrollment.objects.select_related(
+            'student__user', 'student__program', 'course', 'semester'
+        ).filter(
+            student__in=department_students(department),
+            course__department=department,
+        )
+        student = request.query_params.get('student')
+        course = request.query_params.get('course')
+        semester = request.query_params.get('semester')
+        status_filter = request.query_params.get('status')
+        search = request.query_params.get('search', '').strip()
+        if student:
+            student_id = parse_positive_id(student)
+            if student_id is None:
+                return Response({'student': 'Use a valid student filter.'}, status=400)
+            qs = qs.filter(student_id=student_id)
+        if course:
+            course_id = parse_positive_id(course)
+            if course_id is None:
+                return Response({'course': 'Use a valid course filter.'}, status=400)
+            qs = qs.filter(course_id=course_id)
+        if semester:
+            semester_id = parse_positive_id(semester)
+            if semester_id is None:
+                return Response({'semester': 'Use a valid semester filter.'}, status=400)
+            qs = qs.filter(semester_id=semester_id)
+        if status_filter:
+            qs = qs.filter(status=status_filter.upper())
+        if search:
+            qs = qs.filter(
+                Q(student__user__first_name__icontains=search)
+                | Q(student__user__last_name__icontains=search)
+                | Q(student__user__university_id__icontains=search)
+                | Q(student__student_id__icontains=search)
+                | Q(course__code__icontains=search)
+                | Q(course__title__icontains=search)
+                | Q(semester__name__icontains=search)
+                | Q(semester__academic_year__icontains=search)
+            )
+        qs = qs.order_by('-date_enrolled', 'course__code')
+        return Response(paginated(request, qs, lambda enrollment: {
+            'id': enrollment.id,
+            'student_id': enrollment.student_id,
+            'student_name': (
+                enrollment.student.user.get_full_name()
+                or enrollment.student.user.university_id
+            ),
+            'student_university_id': enrollment.student.user.university_id,
+            'student_code': enrollment.student.student_id,
+            'program': (
+                enrollment.student.program.name
+                if enrollment.student.program_id else None
+            ),
+            'course_id': enrollment.course_id,
+            'course_code': enrollment.course.code,
+            'course_title': enrollment.course.title,
+            'semester_id': enrollment.semester_id,
+            'semester_label': str(enrollment.semester),
+            'academic_year': enrollment.academic_year,
+            'status': enrollment.status,
+            'date_enrolled': enrollment.date_enrolled.isoformat(),
+        }))
+
+    def post(self, request):
+        department = department_for(request)
+        if not department:
+            return Response({'detail': 'Department profile is missing.'}, status=404)
+        student_id = parse_positive_id(request.data.get('student'))
+        course_id = parse_positive_id(request.data.get('course'))
+        semester_id = parse_positive_id(request.data.get('semester'))
+        if student_id is None or course_id is None or semester_id is None:
+            return Response({
+                'detail': 'Select a student, course and semester from the available choices.'
+            }, status=400)
+        student = department_students(department).select_related(
+            'user', 'program'
+        ).filter(
+            pk=student_id,
+            status='ACTIVE',
+            user__is_active=True,
+        ).first()
+        if not student:
+            return Response(
+                {'student': 'Choose an active student from this department.'},
+                status=400,
+            )
+        course = Course.objects.select_related('program').filter(
+            pk=course_id,
+            department=department,
+            status='ACTIVE',
+        ).first()
+        if not course:
+            return Response(
+                {'course': 'Choose an active course from this department.'},
+                status=400,
+            )
+        if course.program_id and course.program.department_id != department.id:
+            return Response(
+                {'course': 'Course program is outside this department.'},
+                status=400,
+            )
+        if course.program_id and course.program_id != student.program_id:
+            return Response(
+                {'course': 'The selected course is not part of this student\'s program.'},
+                status=400,
+            )
+        semester = Semester.objects.filter(
+            pk=semester_id,
+            status__in=('ACTIVE', 'UPCOMING'),
+        ).first()
+        if not semester:
+            return Response(
+                {'semester': 'Choose an active or upcoming semester.'},
+                status=400,
+            )
+        supplied_year = request.data.get('academic_year')
+        if supplied_year not in (None, '') and str(supplied_year).strip() != semester.academic_year:
+            return Response(
+                {'academic_year': 'Academic year must match the selected semester.'},
+                status=400,
+            )
+        if Enrollment.objects.filter(
+            student=student, course=course, semester=semester
+        ).exists():
+            return Response(
+                {'detail': 'Student is already enrolled in this course for the selected semester.'},
+                status=400,
+            )
+        try:
+            with transaction.atomic():
+                enrollment = Enrollment.objects.create(
+                    student=student,
+                    course=course,
+                    semester=semester,
+                    academic_year=semester.academic_year,
+                )
+        except IntegrityError:
+            return Response(
+                {'detail': 'Student is already enrolled in this course for the selected semester.'},
+                status=400,
+            )
+        audit_log(
+            request.user,
+            'STUDENT_ENROLLED',
+            target=enrollment,
+            metadata={
+                'department': department.code,
+                'student': student.student_id,
+                'course': course.code,
+            },
+            request=request,
+        )
+        return Response({
+            'id': enrollment.id,
+            'detail': 'Student enrolled successfully.',
+        }, status=201)
 
 
 class DepartmentHeadAttendanceView(APIView):
@@ -1059,7 +1333,8 @@ class DepartmentHeadActivityView(APIView):
         qs = AuditLog.objects.select_related('actor').filter(
             Q(metadata__department=department.code)
             | Q(metadata__university_id__in=StudentProfile.objects.filter(
-                Q(department_record=department) | Q(department=department.name)
+                Q(department_record=department)
+                | Q(department_record__isnull=True, department=department.name)
             ).values_list('user__university_id', flat=True))
         ).order_by('-timestamp')
         action = request.query_params.get('action')
@@ -1183,9 +1458,7 @@ class DepartmentHeadReportView(APIView):
                 'course_title': course_item.title,
                 'attendance_percentage': round(attended * 100 / eligible, 2) if eligible else None,
             })
-        enrollment_count = StudentProfile.objects.filter(
-            Q(department_record=department) | Q(department=department.name)
-        ).distinct().count()
+        enrollment_count = department_students(department).count()
         enrollment_by_program = []
         for item in Program.objects.filter(department=department).annotate(
             enrollment_count=Count('student_profiles', distinct=True)

@@ -71,6 +71,8 @@ public class DepartmentHeadDashboardActivity extends AppCompatActivity {
                 startActivity(new android.content.Intent(this, DepartmentHeadProfileActivity.class)));
         findViewById(R.id.btnDepartmentAssignments).setOnClickListener(v ->
                 startActivity(new android.content.Intent(this, DepartmentHeadAssignmentListActivity.class)));
+        findViewById(R.id.btnDepartmentEnrollments).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, DepartmentHeadEnrollmentListActivity.class)));
         findViewById(R.id.btnDepartmentSettings).setOnClickListener(v ->
                 startActivity(new android.content.Intent(this, DepartmentHeadManagementActivity.class)));
 
