@@ -779,12 +779,21 @@ class DepartmentHeadScheduleView(APIView):
 
     def post(self, request):
         department = department_for(request)
-        course = Course.objects.filter(pk=request.data.get('course'), department=department).first()
+        course_id = parse_positive_id(request.data.get('course'))
+        lecturer_id = parse_positive_id(request.data.get('lecturer'))
+        classroom_id = parse_positive_id(request.data.get('classroom'))
+        semester_id = parse_positive_id(request.data.get('semester'))
+        if None in (course_id, lecturer_id, classroom_id, semester_id):
+            return Response({
+                'detail': 'Select a valid course, lecturer, classroom and semester.'
+            }, status=400)
+
+        course = Course.objects.filter(pk=course_id, department=department).first()
         lecturer = department_lecturers(department).filter(
-            pk=request.data.get('lecturer')
+            pk=lecturer_id
         ).first()
-        classroom = Classroom.objects.filter(pk=request.data.get('classroom')).first()
-        semester = Semester.objects.filter(pk=request.data.get('semester')).first()
+        classroom = Classroom.objects.filter(pk=classroom_id).first()
+        semester = Semester.objects.filter(pk=semester_id).first()
         if not course or not lecturer or not classroom or not semester:
             return Response({'detail': 'Course, lecturer, classroom and semester are required.'}, status=400)
         if not LecturerAssignment.objects.filter(
@@ -821,24 +830,36 @@ class DepartmentHeadScheduleDetailView(APIView):
             return Response({'detail': 'Schedule not found.'}, status=404)
         department = department_for(request)
         if 'course' in request.data:
-            course = Course.objects.filter(pk=request.data['course'], department=department).first()
+            course_id = parse_positive_id(request.data['course'])
+            if course_id is None:
+                return Response({'course': 'Select a valid course.'}, status=400)
+            course = Course.objects.filter(pk=course_id, department=department).first()
             if not course:
                 return Response({'course': 'Course is invalid or outside this department.'}, status=400)
             schedule.course = course
         if 'lecturer' in request.data:
+            lecturer_id = parse_positive_id(request.data['lecturer'])
+            if lecturer_id is None:
+                return Response({'lecturer': 'Select a valid lecturer.'}, status=400)
             lecturer = department_lecturers(department).filter(
-                pk=request.data['lecturer']
+                pk=lecturer_id
             ).first()
             if not lecturer:
                 return Response({'lecturer': 'Lecturer is invalid or outside this department.'}, status=400)
             schedule.lecturer = lecturer
         if 'classroom' in request.data:
-            classroom = Classroom.objects.filter(pk=request.data['classroom']).first()
+            classroom_id = parse_positive_id(request.data['classroom'])
+            if classroom_id is None:
+                return Response({'classroom': 'Select a valid classroom.'}, status=400)
+            classroom = Classroom.objects.filter(pk=classroom_id).first()
             if not classroom:
                 return Response({'classroom': 'Classroom not found.'}, status=400)
             schedule.classroom = classroom
         if 'semester' in request.data:
-            semester = Semester.objects.filter(pk=request.data['semester']).first()
+            semester_id = parse_positive_id(request.data['semester'])
+            if semester_id is None:
+                return Response({'semester': 'Select a valid semester.'}, status=400)
+            semester = Semester.objects.filter(pk=semester_id).first()
             if not semester:
                 return Response({'semester': 'Semester not found.'}, status=400)
             schedule.semester = semester

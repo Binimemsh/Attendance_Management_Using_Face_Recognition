@@ -222,6 +222,17 @@ def test_department_head_schedule_validates_assignment_and_time(role_users, acad
     assert unassigned.status_code == 400
     assert 'not assigned to this course' in str(unassigned.data)
 
+    invalid_course = {**payload, 'course': 'CSJ - java'}
+    invalid_reference = client.post('/api/v1/department-head/schedules/', invalid_course)
+    assert invalid_reference.status_code == 400
+
+    payload['course'] = course.id
+    created = client.post('/api/v1/department-head/schedules/', payload)
+    assert created.status_code == 201
+    schedule = ClassSchedule.objects.get(pk=created.data['id'])
+    assert schedule.start_time == datetime.time(10, 0)
+    assert schedule.end_time == datetime.time(11, 0)
+
 
 def test_department_head_cannot_see_math_students(role_users, academic_data):
     head, _, _, _, _, other_head = role_users

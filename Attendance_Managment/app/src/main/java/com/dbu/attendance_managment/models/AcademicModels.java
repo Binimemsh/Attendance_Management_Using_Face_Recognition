@@ -71,7 +71,61 @@ public class AcademicModels {
         public String code;
         public String title;
         @SerializedName("credit_hours") public int creditHours;
+        @SerializedName("department") public Integer departmentId;
         @SerializedName("department_name") public String departmentName;
+        @SerializedName("program") public Integer programId;
+        @SerializedName("program_name") public String programName;
+        public String description;
         public String status;
+    }
+
+    public static class Classroom {
+        public int id;
+        public String name;
+        public String building;
+        public int capacity;
+        @SerializedName("room_type") public String roomType;
+        @SerializedName("is_available") public boolean isAvailable;
+    }
+
+    public static class Schedule {
+        public int id;
+        public Integer course;
+        @SerializedName("course_code") public String courseCode;
+        @SerializedName("course_title") public String courseTitle;
+        public Integer lecturer;
+        @SerializedName("lecturer_name") public String lecturerName;
+        public Integer classroom;
+        @SerializedName("classroom_label") public String classroomLabel;
+        public Integer semester;
+        @SerializedName("semester_label") public String semesterLabel;
+        @SerializedName("academic_year") public String academicYear;
+        @SerializedName("day_of_week") public String dayOfWeek;
+        @SerializedName("start_time") public String startTime;
+        @SerializedName("end_time") public String endTime;
+    }
+
+    public static class LecturerAssignment {
+        public int id;
+        public Integer lecturer;
+        @SerializedName("lecturer_staff_id") public String lecturerStaffId;
+        @SerializedName("lecturer_name") public String lecturerName;
+        public Integer course;
+        @SerializedName("course_code") public String courseCode;
+        @SerializedName("course_title") public String courseTitle;
+        public Integer semester;
+        @SerializedName("semester_label") public String semesterLabel;
+        @SerializedName("academic_year") public String academicYear;
+        public String status;
+    }
+
+    public static class Semester {
+        public int id;
+        public String name;
+        @SerializedName("academic_year") public String academicYear;
+        @SerializedName("start_date") public String startDate;
+        @SerializedName("end_date") public String endDate;
+        public String status;
+        @SerializedName("is_current") public boolean isCurrent;
     }
 }

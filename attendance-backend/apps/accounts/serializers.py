@@ -99,7 +99,7 @@ class StudentSelfProfileSerializer(serializers.ModelSerializer):
 class LecturerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = LecturerProfile
-        fields = ['staff_id', 'department', 'department_record', 'designation']
+        fields = ['id', 'staff_id', 'department', 'department_record', 'designation']
 
 
 class DepartmentHeadProfileSerializer(serializers.ModelSerializer):

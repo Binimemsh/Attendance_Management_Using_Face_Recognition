@@ -120,6 +120,8 @@ public class User {
     }
 
     public static class LecturerProfileData {
+        @SerializedName("id")
+        private int profileId;
         @SerializedName("staff_id")
         private String staffId;
         @SerializedName("department")
@@ -131,6 +133,7 @@ public class User {
         @SerializedName("designation")
         private String designation;
 
+        public int getProfileId() { return profileId; }
         public String getStaffId() { return staffId; }
         public String getDepartment() { return department; }
         public Integer getDepartmentRecordId() { return departmentRecordId; }

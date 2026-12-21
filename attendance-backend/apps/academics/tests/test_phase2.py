@@ -438,6 +438,15 @@ class TestAdminUserManagement:
         assert r.status_code == 200
         assert r.data['count'] >= 1
 
+    def test_admin_lecturer_listing_includes_profile_id(self, admin_client, lecturer_user):
+        response = admin_client.get('/api/v1/admin/users/?role=LECTURER')
+        assert response.status_code == 200
+        lecturer = next(
+            user for user in response.data['results']
+            if user['id'] == lecturer_user.id
+        )
+        assert lecturer['lecturer_profile']['id'] == lecturer_user.lecturer_profile.id
+
     def test_filter_users_by_role(self, admin_client, student_user, lecturer_user):
         r = admin_client.get('/api/v1/admin/users/?role=STUDENT')
         assert r.status_code == 200

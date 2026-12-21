@@ -335,6 +335,19 @@ public interface ApiService {
     @GET("api/v1/academics/courses/")
     Call<List<AcademicModels.Course>> getCourses(@Header("Authorization") String token);
 
+    @GET("api/v1/academics/semesters/")
+    Call<List<AcademicModels.Semester>> getSemesters(@Header("Authorization") String token);
+
+    @GET("api/v1/academics/classrooms/")
+    Call<List<AcademicModels.Classroom>> getClassrooms(@Header("Authorization") String token);
+
+    @GET("api/v1/academics/schedules/")
+    Call<List<AcademicModels.Schedule>> getSchedules(@Header("Authorization") String token);
+
+    @GET("api/v1/academics/assignments/")
+    Call<List<AcademicModels.LecturerAssignment>> getAssignments(
+            @Header("Authorization") String token);
+
     @POST("api/v1/admin/users/")
     Call<Map<String, Object>> provisionAdminUser(@Header("Authorization") String token,
                                                   @Body Map<String, Object> body);

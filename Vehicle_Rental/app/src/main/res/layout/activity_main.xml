@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:padding="16dp"
+    tools:context=".MainActivity">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Vehicle Rental System"
+            android:textSize="22sp"
+            android:textColor="@android:color/black"
+            android:layout_marginBottom="16dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Customer Name"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"/>
+
+
+        <EditText
+            android:id="@+id/etCustomerName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="የደንበኛ ስም"
+            android:inputType="textPersonName"
+            android:layout_marginBottom="12dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Select Vehicles"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"
+            android:layout_marginTop="8dp" />
+
+        <CheckBox
+            android:id="@+id/cbMotorcycle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Motorcycle - 500 ETB/day"
+            android:minHeight="48dp" />
+
+        <CheckBox
+            android:id="@+id/cbBajaj"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Bajaj - 800 ETB/day"
+            android:minHeight="48dp" />
+
+        <CheckBox
+            android:id="@+id/cbCar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Car - 2,000 ETB/day"
+            android:minHeight="48dp" />
+
+        <CheckBox
+            android:id="@+id/cbMinibus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Minibus - 3,000 ETB/day"
+            android:minHeight="48dp"
+            android:layout_marginBottom="12dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Rental Category"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"
+            android:layout_marginTop="8dp" />
+
+        <RadioGroup
+            android:id="@+id/rgRentalCategory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <RadioButton
+                android:id="@+id/rbNormal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Normal"
+                android:minHeight="48dp"
+                android:layout_marginEnd="24dp" />
+
+            <RadioButton
+                android:id="@+id/rbPremium"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Premium (10% Discount)"
+                android:minHeight="48dp" />
+        </RadioGroup>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Rental Days"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"
+            android:layout_marginTop="8dp" />
+
+        <EditText
+            android:id="@+id/etRentalDays"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="የክራይ ብዛት ቀን አስገባ"
+            android:inputType="number"
+            android:layout_marginBottom="16dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginBottom="20dp">
+
+            <Button
+                android:id="@+id/btnCalculate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Calculate"
+                android:layout_marginEnd="8dp" />
+
+            <Button
+                android:id="@+id/btnClear"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Clear"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:background="#F0F0F0"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Calculation Results"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="12dp" />
+
+            <TextView
+                android:id="@+id/tvResultCustomerName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Customer Name: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultVehicles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Selected Vehicles: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultCategory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Rental Category: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultRentalDays"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Rental Days: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultTotalCost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Total Rental Cost: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultDiscount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Discount: -"
+                android:textSize="14sp"
+                android:textColor="@android:color/black"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvResultFinalPayment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Final Payment: -"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="#008000" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

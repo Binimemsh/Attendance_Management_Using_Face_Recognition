@@ -55,6 +55,8 @@
         <activity android:name=".DepartmentHeadReportActivity" />
         <activity android:name=".DepartmentHeadProfileActivity" />
         <activity android:name=".AdminDashboardActivity" />
+        <activity android:name=".AdminSemesterManagementActivity" />
+        <activity android:name=".AdminAcademicModuleActivity" />
         <activity android:name=".UserManagementActivity" />
         <activity android:name=".AdminUserFormActivity" />
         <activity android:name=".AdminUserDetailActivity" />

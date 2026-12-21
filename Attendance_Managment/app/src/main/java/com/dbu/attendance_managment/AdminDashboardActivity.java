@@ -361,6 +361,19 @@ public class AdminDashboardActivity extends AppCompatActivity {
     }
 
     private void openAcademicModule(String entityName) {
+        if ("Semester".equalsIgnoreCase(entityName)) {
+            startActivity(new Intent(this, AdminSemesterManagementActivity.class));
+            return;
+        }
+        if ("Course".equalsIgnoreCase(entityName)
+                || "Classroom".equalsIgnoreCase(entityName)
+                || "Schedule".equalsIgnoreCase(entityName)
+                || "Lecturer Assignment".equalsIgnoreCase(entityName)) {
+            Intent intent = new Intent(this, AdminAcademicModuleActivity.class);
+            intent.putExtra(AcademicManagementActivity.EXTRA_ENTITY, entityName);
+            startActivity(intent);
+            return;
+        }
         Intent intent = new Intent(this, AcademicManagementActivity.class);
         intent.putExtra(AcademicManagementActivity.EXTRA_ENTITY, entityName);
         startActivity(intent);

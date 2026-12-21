@@ -426,8 +426,11 @@ public class DepartmentHeadGenericFormActivity extends AppCompatActivity {
             String value = entry.getValue().getText() == null
                     ? "" : entry.getValue().getText().toString().trim();
             Map<String, String> selected = optionIds.get("selected_" + entry.getKey());
+            Map<String, String> choices = optionIds.get(entry.getKey());
             if (selected != null && selected.containsKey("id")) {
                 body.put(entry.getKey(), selected.get("id"));
+            } else if (choices != null && choices.containsKey(value)) {
+                body.put(entry.getKey(), choices.get(value));
             } else if (!value.isEmpty()) {
                 body.put(entry.getKey(), value);
             }
@@ -450,8 +453,11 @@ public class DepartmentHeadGenericFormActivity extends AppCompatActivity {
             String start = body.get("start_time") == null ? "" : String.valueOf(body.get("start_time"));
             String end = body.get("end_time") == null ? "" : String.valueOf(body.get("end_time"));
             for (String key : new String[]{"course", "lecturer", "classroom", "semester", "day_of_week"}) {
-                if (!body.containsKey(key)) {
-                    showError("Choose a valid " + key.replace('_', ' ') + ".");
+                Map<String, String> choices = optionIds.get(key);
+                String selectedValue = String.valueOf(body.get(key));
+                if (!body.containsKey(key) || choices == null
+                        || !choices.containsValue(selectedValue)) {
+                    showError("Choose a valid " + key.replace('_', ' ') + " from the list.");
                     return;
                 }
             }
