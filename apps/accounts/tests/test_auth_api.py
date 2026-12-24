@@ -158,37 +158,37 @@ class TestAuthenticationAPI:
         assert new_login.status_code == 200
 
     def test_password_reset_workflow(self):
-        # 1. Request reset
+        # 1. Public request does not expose reset tokens or account existence
         req_res = self.client.post("/api/v1/auth/password-reset/request/", {
             "university_id": "DBU2026STUD1",
             "email": "student@dbu.edu.et",
         }, format="json")
         assert req_res.status_code == 200
-        token_str = req_res.json()["recovery_token"]
-        assert token_str is not None
+        assert "recovery_token" not in req_res.json()
 
-        # 2. Confirm reset with token
-        confirm_res = self.client.post("/api/v1/auth/password-reset/confirm/", {
-            "token": token_str,
-            "new_password": "ResetStrongPass2026!",
-            "confirm_password": "ResetStrongPass2026!",
-        }, format="json")
-        assert confirm_res.status_code == 200
-
-        # 3. Token cannot be reused
-        reuse_res = self.client.post("/api/v1/auth/password-reset/confirm/", {
-            "token": token_str,
-            "new_password": "AnotherStrongPass2026!",
-            "confirm_password": "AnotherStrongPass2026!",
-        }, format="json")
-        assert reuse_res.status_code == 400
-
-        # 4. Login with newly reset password
+    def test_first_login_password_change_returns_normal_session(self):
+        self.student.must_change_password = True
+        self.student.save(update_fields=['must_change_password'])
         login_res = self.client.post("/api/v1/auth/login/", {
-            "university_id": "DBU2026STUD1",
-            "password": "ResetStrongPass2026!",
+            "username": "DBU2026STUD1",
+            "password": "StudentPass1234!",
         }, format="json")
         assert login_res.status_code == 200
+        access_token = login_res.json()["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+        change_res = self.client.post("/api/v1/auth/first-login/change-password/", {
+            "old_password": "StudentPass1234!",
+            "new_password": "FirstLoginStrong2026!",
+            "confirm_password": "FirstLoginStrong2026!",
+            "device_id": "first-login-device",
+            "device_name": "Test Phone",
+        }, format="json")
+        assert change_res.status_code == 200
+        assert "access" in change_res.json()
+        assert "refresh" in change_res.json()
+        self.student.refresh_from_db()
+        assert self.student.must_change_password is False
+        assert self.student.password_changed_at is not None
 
     def test_deactivated_account_blocked(self):
         self.student.is_active = False
@@ -266,3 +266,7 @@ class TestAuthenticationAPI:
         new_user = User.objects.get(university_id="DBU2026NEW1")
         assert new_user.student_profile.department == "Civil Engineering"
         assert new_user.must_change_password is True
+        assert new_user.username != new_user.university_id
+        temp_password = prov_ok.json()["temporary_password"]
+        assert len(temp_password) >= 16
+        assert new_user.check_password(temp_password)

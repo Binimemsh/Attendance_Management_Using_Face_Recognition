@@ -4,10 +4,12 @@ from rest_framework.permissions import IsAuthenticated
 from .models import AttendanceSession, AttendancePhoto
 from .serializers import AttendanceSessionSerializer, AttendancePhotoSerializer
 from apps.academics.models import Course
-from apps.accounts.permissions import IsStudentRole
+from apps.accounts.permissions import IsStudentRole, IsLecturerRole
 from rest_framework.exceptions import NotFound
 from django.utils import timezone
+from django.db import transaction
 from apps.academics.models import Enrollment
+from apps.accounts.models import StudentProfile
 from apps.audit.models import audit_log
 from .models import AttendanceRecord, AttendanceDispute
 
@@ -259,4 +261,253 @@ class StudentAttendanceDisputeDetailView(generics.GenericAPIView):
             'review_notes': item.review_notes,
             'submitted_at': item.submitted_at,
             'reviewed_at': item.reviewed_at,
+        })
+
+
+class LecturerAttendanceSessionView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+
+    def get(self, request):
+        lecturer = request.user.lecturer_profile
+        qs = AttendanceSession.objects.filter(
+            lecturer=lecturer
+        ).select_related('course', 'semester', 'schedule').order_by('-date')
+        course_id = request.query_params.get('course_id') or request.query_params.get('course')
+        if course_id:
+            qs = qs.filter(course_id=course_id)
+        return Response([{
+            'id': s.id,
+            'course_id': s.course_id,
+            'course_code': s.course.code,
+            'course_title': s.course.title,
+            'schedule_id': s.schedule_id,
+            'title': s.title,
+            'date': s.date,
+            'is_confirmed': s.is_confirmed,
+            'recognition_status': s.recognition_status,
+            'record_count': s.attendance_records.count(),
+        } for s in qs])
+
+    def post(self, request):
+        lecturer = request.user.lecturer_profile
+        course = Course.objects.filter(pk=request.data.get('course_id')).first()
+        if not course:
+            return Response({'course_id': 'Course is required.'}, status=400)
+        from apps.academics.models import LecturerAssignment, Semester, ClassSchedule
+        assignment = LecturerAssignment.objects.filter(
+            lecturer=lecturer, course=course, status='ASSIGNED'
+        ).select_related('semester').first()
+        if not assignment:
+            return Response({'course_id': 'Course is not assigned to this lecturer.'}, status=403)
+        schedule_id = request.data.get('schedule_id')
+        schedule = ClassSchedule.objects.filter(
+            pk=schedule_id, lecturer=lecturer, course=course
+        ).first() if schedule_id else None
+        if schedule_id and not schedule:
+            return Response({'schedule_id': 'Schedule is not valid for this lecturer and course.'}, status=400)
+        if schedule and AttendanceSession.objects.filter(schedule=schedule).exists():
+            return Response({'detail': 'An attendance session already exists for this scheduled class.'}, status=409)
+        session = AttendanceSession.objects.create(
+            course=course,
+            lecturer=lecturer,
+            semester=assignment.semester,
+            schedule=schedule,
+            academic_year=assignment.academic_year,
+            title=str(request.data.get('title', '')).strip(),
+        )
+        audit_log(
+            request.user, 'ATTENDANCE_SESSION_CREATED', target=session,
+            metadata={'course': course.code, 'schedule_id': schedule_id or ''},
+            request=request
+        )
+        return Response({
+            'id': session.id,
+            'course_id': course.id,
+            'course_code': course.code,
+            'is_confirmed': False,
+            'recognition_status': session.recognition_status,
+        }, status=201)
+
+
+class LecturerManualAttendanceView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+
+    def post(self, request):
+        lecturer = request.user.lecturer_profile
+        session = AttendanceSession.objects.select_related('course').filter(
+            pk=request.data.get('session_id'), lecturer=lecturer
+        ).first()
+        if not session:
+            return Response({'session_id': 'Attendance session not found.'}, status=404)
+        if session.is_confirmed:
+            return Response({'detail': 'A confirmed session cannot be changed manually.'}, status=409)
+        entries = request.data.get('attendance')
+        if not isinstance(entries, list):
+            return Response({'attendance': 'Provide a list of student status entries.'}, status=400)
+        allowed = {'PRESENT', 'ABSENT', 'LATE', 'EXCUSED'}
+        allowed_methods = {'MANUAL', 'FACE_RECOGNITION'}
+        created = 0
+        updated = 0
+        from django.db import transaction
+        with transaction.atomic():
+            for entry in entries:
+                student_id = entry.get('student_id')
+                record_status = str(entry.get('status', '')).upper()
+                if record_status not in allowed:
+                    return Response({'attendance': 'Invalid attendance status.'}, status=400)
+                method = str(entry.get('recording_method', 'MANUAL')).upper()
+                if method not in allowed_methods:
+                    method = 'MANUAL'
+                student = StudentProfile.objects.filter(
+                    pk=student_id,
+                    enrollments__course=session.course,
+                    enrollments__status='ENROLLED',
+                ).distinct().first()
+                if not student:
+                    return Response({'attendance': f'Student {student_id} is not enrolled in this course.'}, status=400)
+                record, made = AttendanceRecord.objects.update_or_create(
+                    student=student,
+                    session=session,
+                    defaults={
+                        'course': session.course,
+                        'status': record_status,
+                        'recording_method': method,
+                    }
+                )
+                if made:
+                    created += 1
+                else:
+                    updated += 1
+        audit_log(
+            request.user, 'MANUAL_ATTENDANCE_UPDATED', target=session,
+            metadata={'created': created, 'updated': updated}, request=request
+        )
+        return Response({
+            'session_id': session.id,
+            'created': created,
+            'updated': updated,
+        }, status=200)
+
+
+class LecturerConfirmAttendanceView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+
+    def post(self, request, session_id):
+        lecturer = request.user.lecturer_profile
+        session = AttendanceSession.objects.select_related('course').filter(
+            pk=session_id, lecturer=lecturer
+        ).first()
+        if not session:
+            return Response({'detail': 'Attendance session not found.'}, status=404)
+        if session.is_confirmed:
+            return Response({'detail': 'Attendance session is already confirmed.'}, status=409)
+        with transaction.atomic():
+            session.is_confirmed = True
+            session.recognition_status = (
+                'COMPLETED' if session.recognition_status not in ('FAILED', 'NOT_STARTED') else session.recognition_status
+            )
+            session.save(update_fields=['is_confirmed', 'recognition_status'])
+            session.attendance_records.update(is_confirmed=True)
+        audit_log(
+            request.user, 'ATTENDANCE_CONFIRMED', target=session,
+            metadata={'course': session.course.code, 'record_count': session.attendance_records.count()},
+            request=request
+        )
+        return Response({
+            'id': session.id,
+            'is_confirmed': True,
+            'recognition_status': session.recognition_status,
+        }, status=200)
+
+
+class LecturerAttendanceSessionDetailView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+
+    def get(self, request, session_id):
+        lecturer = request.user.lecturer_profile
+        session = AttendanceSession.objects.select_related(
+            'course', 'semester', 'schedule'
+        ).filter(pk=session_id, lecturer=lecturer).first()
+        if not session:
+            return Response({'detail': 'Attendance session not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        records_by_student = {
+            r.student_id: r
+            for r in AttendanceRecord.objects.filter(session=session)
+        }
+        enrollments = Enrollment.objects.filter(
+            course=session.course,
+            status='ENROLLED',
+        ).select_related('student__user', 'student__face_enrollment').order_by(
+            'student__user__last_name', 'student__user__first_name', 'student__student_id'
+        )
+
+        students = []
+        seen_ids = set()
+        counts = {'PRESENT': 0, 'ABSENT': 0, 'LATE': 0, 'EXCUSED': 0, 'UNMARKED': 0}
+        for enr in enrollments:
+            st = enr.student
+            if st.id in seen_ids:
+                continue
+            seen_ids.add(st.id)
+            rec = records_by_student.get(st.id)
+            st_status = rec.status if rec else 'UNMARKED'
+            counts[st_status] = counts.get(st_status, 0) + 1
+            face = getattr(st, 'face_enrollment', None)
+            full_name = (
+                f"{st.user.first_name} {st.user.last_name}".strip()
+                or st.user.university_id
+            )
+            students.append({
+                'student_id': st.id,
+                'university_id': st.user.university_id,
+                'student_code': st.student_id,
+                'full_name': full_name,
+                'has_verified_face': bool(face and face.status == 'VERIFIED'),
+                'attendance_status': rec.status if rec else None,
+                'recording_method': rec.recording_method if rec else None,
+                'is_confirmed': rec.is_confirmed if rec else False,
+            })
+
+        photos = [{
+            'id': p.id,
+            'image_url': request.build_absolute_uri(p.image.url) if p.image else None,
+            'uploaded_at': p.uploaded_at,
+        } for p in session.photos.order_by('uploaded_at')]
+
+        latest_job = session.recognition_jobs.order_by('-created_at').first()
+        job_data = None
+        if latest_job:
+            job_data = {
+                'job_id': latest_job.id,
+                'provider_job_id': latest_job.provider_job_id,
+                'provider': latest_job.provider,
+                'status': latest_job.status,
+                'results': latest_job.response_payload,
+                'error_message': latest_job.error_message if latest_job.status == 'FAILED' else '',
+            }
+
+        return Response({
+            'id': session.id,
+            'course_id': session.course_id,
+            'course_code': session.course.code,
+            'course_title': session.course.title,
+            'title': session.title,
+            'date': session.date,
+            'semester': str(session.semester) if session.semester else None,
+            'academic_year': session.academic_year,
+            'schedule_id': session.schedule_id,
+            'is_confirmed': session.is_confirmed,
+            'recognition_status': session.recognition_status,
+            'photos': photos,
+            'students': students,
+            'summary': {
+                'total_enrolled': len(students),
+                'present': counts['PRESENT'],
+                'absent': counts['ABSENT'],
+                'late': counts['LATE'],
+                'excused': counts['EXCUSED'],
+                'unmarked': counts['UNMARKED'],
+            },
+            'latest_job': job_data,
         })

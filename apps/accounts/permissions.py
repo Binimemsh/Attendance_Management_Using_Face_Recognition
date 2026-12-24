@@ -1,6 +1,15 @@
 from rest_framework.permissions import BasePermission
 
 
+class PasswordChangeComplete(BasePermission):
+    """Prevents a restricted temporary session from accessing normal APIs."""
+    def has_permission(self, request, view):
+        return bool(
+            request.user and request.user.is_authenticated
+            and not getattr(request.user, 'must_change_password', False)
+        )
+
+
 class IsAdminRole(BasePermission):
     """Allows access only to authenticated users with ADMIN role."""
     def has_permission(self, request, view):

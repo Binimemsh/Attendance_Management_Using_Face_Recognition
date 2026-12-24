@@ -4,7 +4,16 @@ from django.utils import timezone
 
 class RecognitionJob(models.Model):
     status = models.CharField(max_length=20, default='QUEUED')
+    session = models.ForeignKey(
+        'attendance.AttendanceSession', on_delete=models.CASCADE,
+        null=True, blank=True, related_name='recognition_jobs'
+    )
+    provider = models.CharField(max_length=50, default='mock')
+    provider_job_id = models.CharField(max_length=100, blank=True)
+    response_payload = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class FaceEnrollment(models.Model):

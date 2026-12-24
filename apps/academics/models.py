@@ -313,6 +313,10 @@ class Assignment(models.Model):
         ('COMPLETED', 'Completed'),
     ]
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='assignments')
+    lecturer = models.ForeignKey(
+        LecturerProfile, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_assignments'
+    )
     semester = models.ForeignKey(
         Semester, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='assignments'

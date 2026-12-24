@@ -2,10 +2,13 @@ from django.urls import path
 from .views import (
     FaceEnrollmentStartView, FaceEnrollmentImageView, FaceEnrollmentSubmitView,
     FaceEnrollmentStatusView, FaceEnrollmentDeleteView, FaceEnrollmentReviewView,
-    ClassroomFaceMatchView, FaceEnrollmentPendingListView
+    ClassroomFaceMatchView, FaceEnrollmentPendingListView,
+    LecturerRecognitionUploadView, LecturerRecognitionResultView
 )
 
 urlpatterns = [
+    path('lecturer/attendance/sessions/<int:session_id>/images/', LecturerRecognitionUploadView.as_view(), name='lecturer-attendance-images'),
+    path('lecturer/attendance/sessions/<int:session_id>/recognition/', LecturerRecognitionResultView.as_view(), name='lecturer-attendance-recognition'),
     path('enrollment/pending/', FaceEnrollmentPendingListView.as_view(), name='face-enrollment-pending'),
     path('enrollment/start/', FaceEnrollmentStartView.as_view(), name='face-enrollment-start'),
     path('enrollment/images/', FaceEnrollmentImageView.as_view(), name='face-enrollment-images'),

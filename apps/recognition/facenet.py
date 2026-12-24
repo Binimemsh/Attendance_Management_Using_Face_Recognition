@@ -9,6 +9,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 from PIL import Image
 
+FACE_MODEL_VERSION = "face_model.pt:face-crop-v2"
+FACE_MATCH_THRESHOLD = 0.37
+_INFERENCE_BATCH_SIZE = 32
+
 
 def conv3(in_channels: int, out_channels: int, stride: int = 1) -> nn.Conv2d:
     return nn.Conv2d(
@@ -91,17 +95,20 @@ class ArcFace(nn.Module):
 
 
 class FaceEmbeddingInference:
+    model_version = FACE_MODEL_VERSION
+
     def __init__(
         self,
         model_path: str | os.PathLike | None = None,
         use_flip_aug: bool = True,
         device: str | None = None,
     ):
+        default_model_path = Path(__file__).resolve().parents[3] / "model" / "face_model.pt"
         self.model_path = Path(
             model_path
             or os.getenv(
                 "FACE_RECOGNITION_MODEL_PATH",
-                r"C:\Users\Biniam\AndroidStudioProjects\model\face_model.pt",
+                str(default_model_path),
             )
         )
         self.use_flip_aug = use_flip_aug
@@ -122,11 +129,7 @@ class FaceEmbeddingInference:
         self.model.to(self.device)
         self.model.eval()
         self.strict_loading_result = incompatible
-        self.threshold = (
-            float(checkpoint["threshold"])
-            if isinstance(checkpoint, dict) and "threshold" in checkpoint
-            else None
-        )
+        self.threshold = FACE_MATCH_THRESHOLD
 
     @staticmethod
     def to_tensor(image: Image.Image) -> torch.Tensor:
@@ -147,6 +150,14 @@ class FaceEmbeddingInference:
     ) -> np.ndarray:
         if not images:
             raise ValueError("At least one image is required.")
+        if len(images) > _INFERENCE_BATCH_SIZE:
+            return np.concatenate(
+                [
+                    self.embed_batch(images[start:start + _INFERENCE_BATCH_SIZE])
+                    for start in range(0, len(images), _INFERENCE_BATCH_SIZE)
+                ],
+                axis=0,
+            )
 
         tensors = []
         for item in images:

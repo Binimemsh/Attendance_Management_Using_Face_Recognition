@@ -115,7 +115,9 @@ class TestDepartments:
             'name': 'Mathematics', 'code': 'MATH', 'status': 'ACTIVE'
         })
         assert r.status_code == 201
+        assert isinstance(r.data['id'], int)
         assert Department.objects.filter(code='MATH').exists()
+        assert r.data['id'] == Department.objects.get(code='MATH').id
 
     def test_admin_can_list_departments(self, admin_client, dept):
         r = admin_client.get('/api/v1/academics/departments/')
@@ -436,6 +438,15 @@ class TestAdminUserManagement:
         assert r.status_code == 200
         assert r.data['count'] >= 1
 
+    def test_admin_lecturer_listing_includes_profile_id(self, admin_client, lecturer_user):
+        response = admin_client.get('/api/v1/admin/users/?role=LECTURER')
+        assert response.status_code == 200
+        lecturer = next(
+            user for user in response.data['results']
+            if user['id'] == lecturer_user.id
+        )
+        assert lecturer['lecturer_profile']['id'] == lecturer_user.lecturer_profile.id
+
     def test_filter_users_by_role(self, admin_client, student_user, lecturer_user):
         r = admin_client.get('/api/v1/admin/users/?role=STUDENT')
         assert r.status_code == 200
@@ -503,6 +514,101 @@ class TestAdminUserManagement:
         assert r.status_code == 200
         student_user.refresh_from_db()
         assert student_user.first_name == 'Updated'
+
+    def test_provisioning_rejects_invalid_role_and_department_program_pairs(
+            self, admin_client, dept, program):
+        invalid_role = admin_client.post('/api/v1/admin/users/', {
+            'university_id': 'DBUROLEBAD1',
+            'role': 'INSTRUCTOR',
+        })
+        assert invalid_role.status_code == 400
+
+        invalid_department = admin_client.post('/api/v1/admin/users/', {
+            'university_id': 'DBUDEPTBAD1',
+            'role': 'STUDENT',
+            'department_id': 999999,
+        })
+        assert invalid_department.status_code == 400
+
+        other_department = Department.objects.create(
+            name='Information Technology', code='IT', status='ACTIVE'
+        )
+        other_program = Program.objects.create(
+            name='BSc IT', code='BSIT', department=other_department,
+            degree_level='BACHELOR'
+        )
+        mismatched_program = admin_client.post('/api/v1/admin/users/', {
+            'university_id': 'DBUPROGBAD1',
+            'role': 'STUDENT',
+            'department_id': dept.id,
+            'program_id': other_program.id,
+        })
+        assert mismatched_program.status_code == 400
+
+        non_student_program = admin_client.post('/api/v1/admin/users/', {
+            'university_id': 'DBUPROGBAD2',
+            'role': 'LECTURER',
+            'department_id': dept.id,
+            'program_id': program.id,
+        })
+        assert non_student_program.status_code == 400
+
+    def test_user_listing_combines_search_filters_and_pagination(
+            self, admin_client, student_user, dept, program):
+        student_user.first_name = 'Grace'
+        student_user.last_name = 'Hopper'
+        student_user.save(update_fields=['first_name', 'last_name'])
+        profile = student_user.student_profile
+        profile.department_record = dept
+        profile.program = program
+        profile.save(update_fields=['department_record', 'program'])
+
+        filtered = admin_client.get(
+            '/api/v1/admin/users/?search=Grace%20Hopper&role=STUDENT'
+            f'&department={dept.id}&program={program.id}&is_active=true'
+            '&page=1&page_size=1'
+        )
+        assert filtered.status_code == 200
+        assert filtered.data['count'] == 1
+        result = filtered.data['results'][0]
+        assert result['department_name'] == dept.name
+        assert result['program_name'] == program.name
+
+        admin_client.post('/api/v1/admin/users/', {
+            'university_id': 'DBUPAGE001',
+            'first_name': 'Page',
+            'last_name': 'Two',
+            'role': 'STUDENT',
+            'department_id': dept.id,
+        })
+        first_page = admin_client.get(
+            '/api/v1/admin/users/?role=STUDENT&page=1&page_size=1'
+        )
+        second_page = admin_client.get(
+            '/api/v1/admin/users/?role=STUDENT&page=2&page_size=1'
+        )
+        assert first_page.status_code == second_page.status_code == 200
+        assert first_page.data['count'] >= 2
+        assert first_page.data['results'][0]['id'] != second_page.data['results'][0]['id']
+
+    def test_patch_rejects_department_that_conflicts_with_existing_program(
+            self, admin_client, student_user, dept, program):
+        profile = student_user.student_profile
+        profile.department_record = dept
+        profile.program = program
+        profile.save(update_fields=['department_record', 'program'])
+        other_department = Department.objects.create(
+            name='Information Systems', code='IS', status='ACTIVE'
+        )
+
+        response = admin_client.patch(
+            f'/api/v1/admin/users/{student_user.id}/',
+            {'department_id': other_department.id},
+            format='json',
+        )
+        assert response.status_code == 400
+        profile.refresh_from_db()
+        assert profile.department_record_id == dept.id
 
 
 # ─────────────── Dashboard Stats Tests ───────────────────────────────────────

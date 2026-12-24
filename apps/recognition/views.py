@@ -8,10 +8,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsStudentRole, IsAdminOrLecturer
+from apps.accounts.permissions import IsStudentRole, IsAdminOrLecturer, IsLecturerRole
 from apps.accounts.models import StudentNotification
 from apps.audit.models import audit_log
 from .models import FaceEnrollment, FaceEnrollmentImage
+from .models import RecognitionJob
+from apps.attendance.models import AttendanceSession, AttendancePhoto
+from apps.academics.models import LecturerAssignment
+import json
+from .services import get_recognition_provider
 
 
 class RecognitionProvider:
@@ -22,6 +27,8 @@ class RecognitionProvider:
 
         inference = FaceEmbeddingInference()
         embeddings = inference.embed_batch(image_paths)
+        # Each per-image embedding is unit length. Re-normalize the aggregate
+        # so enrollment and classroom vectors use the same cosine scale.
         combined = embeddings.mean(axis=0)
         norm = float(np.linalg.norm(combined))
         if norm > 0:
@@ -38,10 +45,12 @@ class FaceEnrollmentStartView(APIView):
                 {'detail': 'Explicit informed consent is required.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        from .facenet import FACE_MODEL_VERSION
+
         enrollment, _ = FaceEnrollment.objects.get_or_create(
             student=request.user.student_profile
         )
-        if enrollment.status == 'VERIFIED':
+        if enrollment.status == 'VERIFIED' and enrollment.model_name == FACE_MODEL_VERSION:
             return Response(
                 {'detail': 'A verified face enrollment already exists.'},
                 status=status.HTTP_409_CONFLICT
@@ -53,11 +62,13 @@ class FaceEnrollmentStartView(APIView):
         enrollment.withdrawn_at = None
         enrollment.submitted_at = None
         enrollment.embedding = None
+        enrollment.model_name = ''
+        enrollment.model_threshold = None
         enrollment.images.all().delete()
         enrollment.save(update_fields=[
             'consent_given', 'consented_at', 'status',
             'rejection_reason', 'withdrawn_at', 'submitted_at',
-            'embedding', 'updated_at'
+            'embedding', 'model_name', 'model_threshold', 'updated_at'
         ])
         audit_log(
             request.user, 'FACE_ENROLLMENT_STARTED', target=enrollment,
@@ -67,6 +78,8 @@ class FaceEnrollmentStartView(APIView):
 
     @staticmethod
     def serialize(enrollment):
+        from .facenet import FACE_MODEL_VERSION
+
         return {
             'status': enrollment.status,
             'consent_given': enrollment.consent_given,
@@ -74,6 +87,11 @@ class FaceEnrollmentStartView(APIView):
             'submitted_at': enrollment.submitted_at,
             'rejection_reason': enrollment.rejection_reason,
             'withdrawn_at': enrollment.withdrawn_at,
+            'model_name': enrollment.model_name,
+            'refresh_required': (
+                enrollment.status == 'VERIFIED'
+                and enrollment.model_name != FACE_MODEL_VERSION
+            ),
         }
 
 
@@ -182,6 +200,7 @@ class FaceEnrollmentSubmitView(APIView):
             )
         paths = [image.image.path for image in images]
         try:
+            from .facenet import FACE_MODEL_VERSION
             embedding, angle_embeddings, inference = RecognitionProvider().generate_embedding(paths)
         except Exception:
             enrollment.status = 'REJECTED'
@@ -194,7 +213,7 @@ class FaceEnrollmentSubmitView(APIView):
             )
         enrollment.embedding = embedding
         enrollment.embedding_dimensions = 512
-        enrollment.model_name = 'face_model.pt'
+        enrollment.model_name = FACE_MODEL_VERSION
         enrollment.model_threshold = inference.threshold
         enrollment.status = 'PENDING_VERIFICATION'
         enrollment.submitted_at = timezone.now()
@@ -409,8 +428,6 @@ class ClassroomFaceMatchView(APIView):
             )
 
         threshold = inference.threshold
-        if threshold is None:
-            threshold = 0.41484665870666504
 
         matches = []
         approved = FaceEnrollment.objects.filter(status='VERIFIED').select_related('student__user')
@@ -434,4 +451,104 @@ class ClassroomFaceMatchView(APIView):
             'embedding_dimensions': 512,
             'matches': matches[:10],
             'requires_lecturer_review': True,
+        })
+
+
+class LecturerRecognitionUploadView(APIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, session_id):
+        lecturer = request.user.lecturer_profile
+        session = AttendanceSession.objects.filter(pk=session_id, lecturer=lecturer).first()
+        if not session:
+            return Response({'detail': 'Attendance session not found.'}, status=404)
+        if session.is_confirmed:
+            return Response({'detail': 'A confirmed session cannot accept new photographs.'}, status=409)
+        images = request.FILES.getlist('images')
+        if not images:
+            images = [request.FILES.get('image')] if request.FILES.get('image') else []
+        if not images:
+            return Response({'images': 'At least one classroom image is required.'}, status=400)
+        if len(images) > 10:
+            return Response({'images': 'A maximum of 10 images is allowed.'}, status=400)
+        paths = []
+        for image in images:
+            if image.content_type not in ('image/jpeg', 'image/png', 'application/octet-stream'):
+                return Response({'images': 'Only JPEG and PNG images are accepted.'}, status=400)
+            if image.size > 10 * 1024 * 1024:
+                return Response({'images': 'Each image must be 10 MB or smaller.'}, status=400)
+            photo = AttendancePhoto.objects.create(session=session, image=image)
+            paths.append(photo.image.path)
+        requested_provider = request.data.get('provider') or request.query_params.get('provider')
+        provider = get_recognition_provider(requested_provider)
+        raw_boxes = request.data.get('face_boxes')
+        face_boxes = None
+        if raw_boxes:
+            try:
+                face_boxes = json.loads(raw_boxes) if isinstance(raw_boxes, str) else raw_boxes
+            except (TypeError, ValueError):
+                face_boxes = None
+
+        job = RecognitionJob.objects.create(
+            session=session,
+            status='QUEUED',
+            provider=provider.provider_name,
+        )
+        session.recognition_status = 'QUEUED'
+        session.save(update_fields=['recognition_status'])
+        try:
+            payload = provider.recognize(session, paths, face_boxes=face_boxes)
+            payload_status = payload.get('status', 'COMPLETED')
+            job.status = 'COMPLETED'
+            job.provider_job_id = payload['job_id']
+            job.response_payload = payload
+            job.save(update_fields=['status', 'provider_job_id', 'response_payload', 'updated_at'])
+            session.recognition_status = 'COMPLETED'
+            session.save(update_fields=['recognition_status'])
+        except Exception as exc:
+            job.status = 'FAILED'
+            job.error_message = str(exc)
+            job.save(update_fields=['status', 'error_message', 'updated_at'])
+            session.recognition_status = 'FAILED'
+            session.save(update_fields=['recognition_status'])
+            return Response({'detail': 'Recognition processing failed.'}, status=422)
+        audit_log(
+            request.user, 'ATTENDANCE_RECOGNITION_SUBMITTED', target=session,
+            metadata={'job_id': job.id, 'image_count': len(images), 'provider': provider.provider_name},
+            request=request
+        )
+        return Response({
+            'job_id': job.id,
+            'provider': provider.provider_name,
+            'provider_job_id': job.provider_job_id,
+            'status': job.status,
+            'job_status_detail': payload_status,
+            'results': job.response_payload,
+        }, status=202)
+
+
+class LecturerRecognitionResultView(APIView):
+    permission_classes = [IsAuthenticated, IsLecturerRole]
+
+    def get(self, request, session_id):
+        lecturer = request.user.lecturer_profile
+        session = AttendanceSession.objects.filter(pk=session_id, lecturer=lecturer).first()
+        if not session:
+            return Response({'detail': 'Attendance session not found.'}, status=404)
+        job = session.recognition_jobs.order_by('-created_at').first()
+        if not job:
+            return Response({
+                'job_id': None,
+                'status': 'NOT_STARTED',
+                'results': [],
+                'unrecognized_faces': [],
+                'processing_summary': {'identified': 0, 'unidentified': 0, 'duplicates': 0},
+            })
+        return Response({
+            'job_id': job.id,
+            'provider_job_id': job.provider_job_id,
+            'status': job.status,
+            'results': job.response_payload,
+            'error_message': job.error_message if job.status == 'FAILED' else '',
         })

@@ -5,9 +5,15 @@ from .views import (
     StudentAttendanceDetailView, StudentAttendanceDisputeView,
     StudentCourseAttendanceSummaryView, StudentCourseAttendanceHistoryView,
     StudentAttendanceDisputeListView, StudentAttendanceDisputeDetailView
+    , LecturerAttendanceSessionView, LecturerManualAttendanceView,
+    LecturerConfirmAttendanceView, LecturerAttendanceSessionDetailView
 )
 
 urlpatterns = [
+    path('lecturer/attendance/sessions/', LecturerAttendanceSessionView.as_view(), name='lecturer-attendance-sessions'),
+    path('lecturer/attendance/sessions/<int:session_id>/', LecturerAttendanceSessionDetailView.as_view(), name='lecturer-attendance-session-detail'),
+    path('lecturer/attendance/manual/', LecturerManualAttendanceView.as_view(), name='lecturer-manual-attendance'),
+    path('lecturer/attendance/sessions/<int:session_id>/confirm/', LecturerConfirmAttendanceView.as_view(), name='lecturer-confirm-attendance'),
     path('student/attendance/disputes/', StudentAttendanceDisputeListView.as_view(), name='student-attendance-dispute-list'),
     path('student/attendance/disputes/<int:dispute_id>/', StudentAttendanceDisputeDetailView.as_view(), name='student-attendance-dispute-detail'),
     path('student/courses/<int:course_id>/attendance-summary/', StudentCourseAttendanceSummaryView.as_view(), name='student-course-attendance-summary'),

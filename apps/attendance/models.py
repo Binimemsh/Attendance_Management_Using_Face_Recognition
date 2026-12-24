@@ -5,6 +5,13 @@ from apps.accounts.models import LecturerProfile
 from apps.academics.models import Semester
 
 class AttendanceSession(models.Model):
+    RECOGNITION_STATUS_CHOICES = [
+        ('NOT_STARTED', 'Not started'),
+        ('QUEUED', 'Queued'),
+        ('PROCESSING', 'Processing'), 
+        ('COMPLETED', 'Completed'),
+        ('FAILED', 'Failed'),
+    ]
     course = models.ForeignKey(Course, on_delete=models.CASCADE)
     lecturer = models.ForeignKey(
         LecturerProfile, on_delete=models.SET_NULL, null=True, blank=True,
@@ -14,10 +21,18 @@ class AttendanceSession(models.Model):
         Semester, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='attendance_sessions'
     )
+    schedule = models.ForeignKey(
+        'academics.ClassSchedule', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='attendance_sessions'
+    )
     academic_year = models.CharField(max_length=20, blank=True)
     title = models.CharField(max_length=150, blank=True)
     date = models.DateTimeField(auto_now_add=True)
     is_confirmed = models.BooleanField(default=False)
+    recognition_status = models.CharField(
+        max_length=20, choices=RECOGNITION_STATUS_CHOICES,
+        default='NOT_STARTED'
+    )
 
     def __str__(self):
         return f"Session: {self.course.code} on {self.date.strftime('%Y-%m-%d')}"
