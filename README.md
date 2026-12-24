@@ -80,6 +80,7 @@ python manage.py runserver 0.0.0.0:8000
 - **Administrator**: `DBU2026ADMIN1` | Password: `AdminPass1234!`
 - **Lecturer**: `DBU2026TECH1` | Password: `LecturerPass1234!`
 - **Student**: `DBU2026STUD1` | Password: `StudentPass1234!`
+- **Cs Department Head**: `DBU2026CS` | Password: `CsHeadPass1234!`
 
 ### Android Build & Test
 ```bash
