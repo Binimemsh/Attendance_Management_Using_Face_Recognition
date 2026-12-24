@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DBU Attendance Management</string>
+    <string name="app_logo_description">Debre Berhan University attendance management logo</string>
+    <string name="failed_to_load_courses">Failed to load courses.</string>
+    <string name="network_error">Network Error: %s</string>
+
+    <!-- Admin Dashboard -->
+    <string name="admin_subtitle">University Administration</string>
+    <string name="section_overview">Statistics Overview</string>
+    <string name="section_management">Management</string>
+    <string name="section_recent_activity">Recent Administrative Activity</string>
+    <string name="section_insights">Institutional Insights</string>
+    <string name="action_view_all">View all</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh dashboard</string>
+    <string name="empty_audit_title">No recent activity</string>
+    <string name="empty_audit_desc">Administrative actions such as account creation, enrollments, and updates will appear here.</string>
+    <string name="error_load_dashboard">Unable to load dashboard data.</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_management">Management</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Content Descriptions (Accessibility) -->
+    <string name="cd_notifications">View administrative notifications</string>
+    <string name="cd_profile_access">Open administrator profile and settings</string>
+    <string name="cd_refresh">Refresh dashboard statistics</string>
+    <string name="cd_stat_icon">Statistic category icon</string>
+    <string name="cd_nav_arrow">Open module</string>
+</resources>

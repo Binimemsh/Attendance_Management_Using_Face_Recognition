@@ -1,0 +1,8 @@
+package com.dbu.attendance_managment;
+import android.os.Bundle;
+public class DepartmentHeadScheduleFormActivity extends DepartmentHeadGenericFormActivity {
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        getIntent().putExtra("form_type", "schedule");
+        super.onCreate(savedInstanceState);
+    }
+}

@@ -1,0 +1,68 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Base.Theme.Attendance_Managment" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/brand_navy</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/brand_blue</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorOutline">@color/border_subtle</item>
+        <item name="colorSurfaceVariant">@color/surface_subtle</item>
+        <item name="android:colorBackground">@color/surface_bg</item>
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorOnSurface">@color/ink_primary</item>
+        <item name="android:statusBarColor">@color/brand_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/surface_bg</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="materialButtonStyle">@style/Widget.DBU.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.DBU.EnterpriseCard</item>
+        <item name="textInputStyle">@style/Widget.DBU.TextInputLayout</item>
+    </style>
+
+    <style name="Theme.Attendance_Managment" parent="Base.Theme.Attendance_Managment" />
+
+    <!-- Reusable Enterprise Typography & Surface Styles -->
+    <style name="TextAppearance.DBU.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">@color/ink_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="TextAppearance.DBU.StatValue" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textColor">@color/ink_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+
+    <style name="TextAppearance.DBU.StatLabel" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">@color/ink_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="TextAppearance.DBU.CardTitle" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textColor">@color/ink_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="TextAppearance.DBU.CardSubtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">@color/ink_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="Widget.DBU.EnterpriseCard" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">@color/surface_card</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">2dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/border_subtle</item>
+    </style>
+
+    <style name="Widget.DBU.Button" parent="Widget.Material3.Button">
+        <item name="cornerRadius">@dimen/card_corner_radius_sm</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+    </style>
+
+    <style name="Widget.DBU.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox" />
+</resources>

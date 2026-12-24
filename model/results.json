@@ -1,0 +1,7 @@
+{
+  "test_accuracy": 0.913777768611908,
+  "unseen_rank1": 0.862666666507721,
+  "threshold": 0.41484665870666504,
+  "unseen_true_accept": 0.42126315789473684,
+  "unseen_false_accept": 0.0015142857142857143
+}

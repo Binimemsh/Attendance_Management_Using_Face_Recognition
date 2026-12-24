@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/brand_navy"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="18dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Management"
+                android:textColor="@color/white"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Accounts, academic structure &amp; scheduling"
+                android:textColor="@color/surface_subtle"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="ACCOUNTS &amp; ACCESS"
+                android:textColor="@color/ink_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <include
+                android:id="@+id/tabMgmtUsers"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtFaceEnrollments"
+                layout="@layout/item_admin_management_card" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="6dp"
+                android:text="ACADEMIC STRUCTURE"
+                android:textColor="@color/ink_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <include
+                android:id="@+id/tabMgmtDepartments"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtPrograms"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtCourses"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtSemesters"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtClassrooms"
+                layout="@layout/item_admin_management_card" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="6dp"
+                android:text="SCHEDULES &amp; ALLOCATIONS"
+                android:textColor="@color/ink_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <include
+                android:id="@+id/tabMgmtSchedules"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtEnrollments"
+                layout="@layout/item_admin_management_card" />
+
+            <include
+                android:id="@+id/tabMgmtAssignments"
+                layout="@layout/item_admin_management_card" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
